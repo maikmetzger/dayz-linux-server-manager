@@ -262,7 +262,12 @@ Learned on the way:
 
 ### Phase 3: Port screens (ordered by value)
 
-1. [ ] Mod Manager (toggle, move, add, remove, sync, info, fix mods)
+1. [x] Mod Manager (toggle, move, add, remove, sync, info, fix mods). Logic in
+   `tui/src/domain/modlist.ts` (text edits, parity tested against `lib/mods.sh`), `deps.ts`
+   (dependency rules, parity tested), `modfiles.ts`, `steam.ts` and `modservice.ts`; UI in
+   `screens/ModManager.tsx`. The mod details page and the CE file dialogs (link, cleanup) still
+   open the classic screens: `server-manager.sh --action mod-info|ce-link|ce-cleanup --mod ID`,
+   exit code 10 of `mod-info` means "add this mod".
 2. [ ] Logs (streaming, scrollable)
 3. [ ] RCON console + player list (auto refresh)
 4. [ ] Workshop browser

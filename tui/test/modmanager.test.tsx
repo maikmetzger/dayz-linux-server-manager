@@ -1,0 +1,279 @@
+// Mod Manager screen: real ModService on a temp instance folder, fake docker,
+// fake lib/*.py answers and a fake Steam API.
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { testRender } from "@opentui/solid"
+import { App } from "../src/app/App"
+import { MOD_INFO_ADD } from "../src/domain/legacy"
+import { fakeApp, instance, tick, type FakeApp } from "./fakes"
+
+type Setup = Awaited<ReturnType<typeof testRender>>
+let current: Setup | undefined
+let dir = ""
+
+const CF = "1559212036"
+const VPP = "1708571078" // needs CF
+const COT = "1564026768"
+const EXP_BOOK = "2116157322" // needs Expansion-Core, which is missing
+
+const ALPHA_UP = "dayz-alpha\trunning\tUp 3 minutes (healthy)\n"
+const ALPHA_DOWN = "dayz-alpha\texited\tExited (0) 1 minute ago\n"
+
+// mod_status.py: WS_DATE|SYNC_DATE|INSTALL_DATE|HAS_UPDATE|REASON per mod, in list order
+const STATUS = [
+  "2025-03-01 10:00|2025-03-01 10:05|x|0|",
+  "2025-04-12 18:30|2025-02-01 09:00|x|1|U",
+  "-|-|x|0|M",
+  "2025-01-20 08:00|2025-01-20 08:10|x|0|D",
+].join("\n")
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "modmanager-"))
+  const config = join(dir, "data", "config")
+  await mkdir(config, { recursive: true })
+  await writeFile(join(config, "mods.txt"), `${CF}\n${VPP}\n# ${COT}\n${EXP_BOOK}\n`)
+  await writeFile(join(config, "servermods.txt"), `${EXP_BOOK}\n`)
+  await writeFile(join(dir, "names"), `${CF}|Community Framework\n${VPP}|VPPAdminTools\n${EXP_BOOK}|DayZ-Expansion-Book\n`)
+})
+
+afterEach(async () => {
+  current?.renderer.destroy()
+  current = undefined
+  await rm(dir, { recursive: true, force: true })
+})
+
+function setup(running = true): FakeApp {
+  const app = fakeApp([instance("alpha", { dir })], undefined, { nameCacheFile: join(dir, "names"), rulesFile: join(dir, "rules.json") })
+  app.runner.psText = running ? ALPHA_UP : ALPHA_DOWN
+  app.runner.python["mod_status.py"] = { code: 0, stdout: STATUS, stderr: "" }
+  app.steamNames[COT] = "Community Online Tools"
+  return app
+}
+
+/** Instance list -> main menu -> Mod Manager (fourth entry). */
+async function openMods(app: FakeApp, width = 110, height = 26) {
+  current = await testRender(() => <App deps={app.deps} />, { width, height })
+  await tick(20)
+  await current.mockInput.pressEnter()
+  await tick(20)
+  for (let i = 0; i < 3; i++) await current.mockInput.pressArrow("down")
+  await current.mockInput.pressEnter()
+  await tick(60)
+  return current
+}
+
+async function frame(t: Setup) {
+  await tick(30)
+  await t.renderOnce()
+  return t.captureCharFrame()
+}
+
+const modsTxt = () => readFile(join(dir, "data", "config", "mods.txt"), "utf8")
+const serverTxt = () => readFile(join(dir, "data", "config", "servermods.txt"), "utf8")
+const exists = (path: string) => Bun.file(join(dir, path)).exists()
+
+test("mod manager snapshot", async () => {
+  const t = await openMods(setup())
+  expect(await frame(t)).toMatchSnapshot()
+})
+
+test("table shows types, dates, missing files and the warning of the selected mod", async () => {
+  const t = await openMods(setup())
+  const text = await frame(t)
+  expect(text).toMatch(/Cli\s+Community Framework\s+1559212036\s+2025-03-01 10:00/)
+  expect(text).toMatch(/Off\s+Community Online Tools\s+1564026768\s+-\s+MISSING FILE/)
+  expect(text).toMatch(/C\+S\s+DayZ-Expansion-Book.*MISSING LINK/)
+  expect(text).toContain("Mods: 3 enabled, 4 listed")
+  for (let i = 0; i < 3; i++) await t.mockInput.pressArrow("down")
+  expect(await frame(t)).toContain("WARN: Missing dependency: Expansion-Core")
+})
+
+test("unknown names are looked up at Steam and cached", async () => {
+  await openMods(setup())
+  expect(await readFile(join(dir, "names"), "utf8")).toContain(`${COT}|Community Online Tools`)
+})
+
+test("Enter cycles the type and marks the list for sync", async () => {
+  const t = await openMods(setup())
+  expect(await frame(t)).not.toContain("[SYNC NEEDED]")
+  await t.mockInput.pressEnter() // CF: client -> server
+  const text = await frame(t)
+  expect(text).toMatch(/Srv\s+Community Framework/)
+  expect(text).toContain("[SYNC NEEDED]")
+  expect(await modsTxt()).toBe(`# ${CF}\n${VPP}\n# ${COT}\n${EXP_BOOK}\n`)
+  expect(await serverTxt()).toBe(`${EXP_BOOK}\n${CF}\n`)
+  expect(await readFile(join(dir, "data", "config", ".pending_sync_mods"), "utf8")).toBe(`${CF}\n`)
+})
+
+test("d and u move the mod and the selection follows", async () => {
+  const t = await openMods(setup())
+  await t.mockInput.pressKey("d")
+  await tick(30)
+  expect(await modsTxt()).toBe(`${VPP}\n${CF}\n# ${COT}\n${EXP_BOOK}\n`)
+  await t.mockInput.pressKey("d")
+  await tick(30)
+  expect(await modsTxt()).toBe(`${VPP}\n# ${COT}\n${CF}\n${EXP_BOOK}\n`)
+  await t.mockInput.pressKey("u")
+  await tick(30)
+  expect(await modsTxt()).toBe(`${VPP}\n${CF}\n# ${COT}\n${EXP_BOOK}\n`)
+  expect(await exists("data/config/.needs_sync")).toBe(true)
+})
+
+test("a asks for an ID, shows the classic details and adds the mod", async () => {
+  const app = setup()
+  app.legacyCodes["mod-info"] = MOD_INFO_ADD
+  const t = await openMods(app)
+  await t.mockInput.pressKey("a")
+  await tick(20)
+  await t.mockInput.typeText("12x")
+  expect(await frame(t)).toContain("Digits only")
+  await t.mockInput.pressKey("BACKSPACE")
+  await t.mockInput.typeText("3")
+  await t.mockInput.pressEnter()
+  await tick(60)
+  expect(app.legacy.at(-1)).toEqual({ action: "mod-info", instance: "alpha", modId: "123" })
+  expect(await modsTxt()).toBe(`${CF}\n${VPP}\n# ${COT}\n${EXP_BOOK}\n123\n`)
+  expect(await frame(t)).toContain("Added mod Workshop 123 as [Client].")
+})
+
+test("an added mod gets its name from Steam", async () => {
+  const app = setup()
+  app.legacyCodes["mod-info"] = MOD_INFO_ADD
+  app.steamNames["555"] = "Base Building Plus"
+  const t = await openMods(app)
+  await t.mockInput.pressKey("a")
+  await tick(20)
+  await t.mockInput.typeText("555")
+  await t.mockInput.pressEnter()
+  await tick(60)
+  expect(await frame(t)).toContain("Added mod Base Building Plus as [Client].")
+})
+
+test("a with a listed ID says so and opens nothing", async () => {
+  const app = setup()
+  const t = await openMods(app)
+  await t.mockInput.pressKey("a")
+  await tick(20)
+  await t.mockInput.typeText(VPP)
+  await t.mockInput.pressEnter()
+  expect(await frame(t)).toContain("Mod already in list: VPPAdminTools")
+  expect(app.legacy).toEqual([])
+})
+
+test("details screen closed without adding leaves the list alone", async () => {
+  const app = setup()
+  const t = await openMods(app)
+  await t.mockInput.pressKey("a")
+  await tick(20)
+  await t.mockInput.typeText("999")
+  await t.mockInput.pressEnter()
+  await tick(60)
+  expect(app.legacy.at(-1)?.action).toBe("mod-info")
+  expect(await modsTxt()).not.toContain("999")
+})
+
+test("r refuses a mod another enabled mod needs", async () => {
+  const t = await openMods(setup())
+  await t.mockInput.pressKey("r")
+  expect(await frame(t)).toContain("Cannot remove 'Community Framework': Required by 'VPPAdminTools'.")
+  expect(await modsTxt()).toContain(CF)
+})
+
+test("r asks, deletes the mod with its keys and reports the count", async () => {
+  const workshop = join(dir, "data", "serverfiles", "steamapps", "workshop", "content", "221100", VPP, "keys")
+  await mkdir(workshop, { recursive: true })
+  await mkdir(join(dir, "data", "serverfiles", "keys"), { recursive: true })
+  await writeFile(join(workshop, "vpp.bikey"), "key")
+  await writeFile(join(dir, "data", "serverfiles", "keys", "vpp.bikey"), "key")
+  const t = await openMods(setup())
+  await t.mockInput.pressArrow("down")
+  await t.mockInput.pressKey("r")
+  expect(await frame(t)).toContain("Remove VPPAdminTools (1708571078) from the list?")
+  await t.mockInput.pressKey("y")
+  await tick(60)
+  expect(await frame(t)).toContain("Removed: VPPAdminTools (1 key deleted)")
+  expect(await modsTxt()).toBe(`${CF}\n# ${COT}\n${EXP_BOOK}\n`)
+  expect(await exists("data/serverfiles/keys/vpp.bikey")).toBe(false)
+})
+
+test("sync needs a running container", async () => {
+  const app = setup(false)
+  const t = await openMods(app)
+  await t.mockInput.pressKey("s")
+  expect(await frame(t)).toContain("Container must be running to sync.")
+  expect(app.runner.calls.some((c) => c.cmd[1] === "exec")).toBe(false)
+})
+
+test("s syncs in the container, streams the output and clears [SYNC NEEDED]", async () => {
+  const app = setup()
+  app.runner.execOutput = ["Syncing 3 mods", "Done."]
+  app.runner.python["workshop_search.py"] = { code: 0, stdout: '{"mods": {}, "update_count": 0}', stderr: "" }
+  const t = await openMods(app)
+  await t.mockInput.pressEnter() // something to sync
+  await tick(30)
+  await t.mockInput.pressKey("s")
+  await tick(60)
+  const text = await frame(t)
+  expect(text).toContain("$ bash -c /dayz/run.sh sync-mods; /dayz/run.sh sync-servermods")
+  expect(text).toContain("Done.")
+  expect(text).not.toContain("[SYNC NEEDED]")
+  expect(await exists("data/config/.needs_sync")).toBe(false)
+  expect(await exists("data/state/update_cache.json")).toBe(true)
+  const exec = app.runner.calls.find((c) => c.cmd[1] === "exec")
+  expect(exec?.cmd.slice(0, 3)).toEqual(["docker", "exec", "dayz-alpha"])
+})
+
+test("new CE files after a sync offer the classic link dialog", async () => {
+  const app = setup()
+  await mkdir(join(dir, "data", "serverfiles", "mpmissions", "dayzOffline.chernarusplus"), { recursive: true })
+  await writeFile(join(dir, "data", "config", "serverDZ.cfg"), 'class Missions { class DayZ { template="dayzOffline.chernarusplus"; }; };\n')
+  app.runner.python["ce_scanner.py"] = {
+    code: 0,
+    stdout: JSON.stringify([{ mod_id: CF, mod_name: "CF", filename: "types.xml", ce_type: "types", status: "new", ignored: false }]),
+    stderr: "",
+  }
+  const t = await openMods(app)
+  await t.mockInput.pressKey("s")
+  await tick(60)
+  expect(await frame(t)).toContain("1 new CE file found. Link them now? (classic)")
+  await t.mockInput.pressKey("y")
+  await tick(30)
+  expect(app.legacy.at(-1)).toEqual({ action: "ce-link", instance: "alpha" })
+})
+
+test("q with a pending sync asks first", async () => {
+  const t = await openMods(setup())
+  await t.mockInput.pressEnter()
+  await tick(30)
+  await t.mockInput.pressKey("q")
+  expect(await frame(t)).toContain("Sync is pending! Leave without syncing?")
+  await t.mockInput.pressKey("n")
+  expect(await frame(t)).toContain("Mod Manager")
+  await t.mockInput.pressKey("q")
+  await t.mockInput.pressKey("y")
+  const text = await frame(t)
+  expect(text).toContain("Start server")
+})
+
+test("space opens the classic details of the selected mod", async () => {
+  const app = setup()
+  const t = await openMods(app)
+  await t.mockInput.pressArrow("down")
+  await t.mockInput.pressKey(" ")
+  await tick(30)
+  expect(app.legacy).toEqual([{ action: "mod-info", instance: "alpha", modId: VPP }])
+})
+
+test("a long list scrolls and keeps the selected mod in view", async () => {
+  const ids = Array.from({ length: 40 }, (_, i) => String(3000000000 + i))
+  await writeFile(join(dir, "data", "config", "mods.txt"), ids.join("\n") + "\n")
+  const t = await openMods(setup(), 110, 20)
+  expect(await frame(t)).toContain(ids[0])
+  await t.mockInput.pressArrow("up") // wraps to the last mod
+  const text = await frame(t)
+  expect(text).toContain(ids[39])
+  expect(text).not.toContain(ids[0])
+  expect(text).toContain("Enter type") // key bar still on screen
+})

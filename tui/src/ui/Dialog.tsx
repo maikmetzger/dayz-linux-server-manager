@@ -18,8 +18,11 @@ export function Overlay(props: { title: string; kind?: DialogKind; keys: KeyHint
   return (
     <box position="absolute" top={0} left={0} width="100%" height="100%" zIndex={100}
       justifyContent="center" alignItems="center">
+      {/* Same opaque black as the terminal: a line glyph sits in the middle of its cell, so a
+          lighter fill would show half a cell beyond the border, and a transparent title lets the
+          screen below shine through. */}
       <box border borderStyle="rounded" borderColor={kindColor(props.kind ?? "info")} title={` ${props.title} `}
-        backgroundColor={theme.panelBg} flexDirection="column" padding={1} gap={1}
+        backgroundColor={theme.background} flexDirection="column" padding={1} gap={1}
         width="90%" maxWidth={DIALOG_MAX_WIDTH}>
         {props.children}
         <KeyBar keys={props.keys} />

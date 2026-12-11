@@ -5,11 +5,19 @@ import { KeyProvider } from "../ui/keys"
 import { OverlayProvider } from "../ui/overlay"
 import { InstanceSelect } from "../screens/InstanceSelect"
 import { MainMenu } from "../screens/MainMenu"
+import { ModManager } from "../screens/ModManager"
 import { AppProvider, useApp, type AppDeps } from "./context"
+
+/** Which screen is open; screens of one instance carry it. */
+export type Route = { screen: "select" } | { screen: "main"; inst: Instance } | { screen: "mods"; inst: Instance }
 
 function Screens() {
   const app = useApp()
-  const [current, setCurrent] = createSignal<Instance>()
+  const [route, setRoute] = createSignal<Route>({ screen: "select" })
+  const instanceRoute = (screen: "main" | "mods") => {
+    const r = route()
+    return r.screen === screen ? r.inst : undefined
+  }
 
   onMount(() => {
     void app.store.refresh()
@@ -17,13 +25,21 @@ function Screens() {
     onCleanup(stop)
   })
 
+  const toSelect = () => {
+    setRoute({ screen: "select" })
+    void app.store.refresh()
+  }
+
   return (
     <Switch>
-      <Match when={current()} keyed>
-        {(inst) => <MainMenu instance={inst} onBack={() => { setCurrent(undefined); void app.store.refresh() }} />}
+      <Match when={instanceRoute("main")} keyed>
+        {(inst) => <MainMenu instance={inst} onBack={toSelect} onOpenMods={() => setRoute({ screen: "mods", inst })} />}
       </Match>
-      <Match when={!current()}>
-        <InstanceSelect onOpen={setCurrent} />
+      <Match when={instanceRoute("mods")} keyed>
+        {(inst) => <ModManager instance={inst} onBack={() => setRoute({ screen: "main", inst })} />}
+      </Match>
+      <Match when={route().screen === "select"}>
+        <InstanceSelect onOpen={(inst) => setRoute({ screen: "main", inst })} />
       </Match>
     </Switch>
   )

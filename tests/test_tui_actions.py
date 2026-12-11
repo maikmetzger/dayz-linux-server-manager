@@ -26,6 +26,17 @@ def bash_action_keys():
     return set(re.findall(r"^\s+([a-z-]+)\)", body, re.M))
 
 
+def bash_mod_action_keys():
+    body = function_body(read("server-manager.sh"), "run_mod_action")
+    return set(re.findall(r"^\s+([a-z-]+)\)", body, re.M))
+
+
+def tui_main_menu_ids():
+    source = read("tui/src/screens/MainMenu.tsx")
+    body = re.search(r"export function mainMenuItems.*?\n}\n", source, re.S).group(0)
+    return set(re.findall(r'(?:classic\(|id: )"([a-z-]+)"', body))
+
+
 def tui_legacy_actions():
     source = read("tui/src/domain/legacy.ts")
     union = re.search(r"export type LegacyAction =(.*?)\n\n", source, re.S).group(1)
@@ -34,13 +45,12 @@ def tui_legacy_actions():
 
 class TuiActionKeysTest(unittest.TestCase):
     def test_every_ui_action_exists_in_bash(self):
-        # "install" is handled by run_single_action, not by run_main_action
-        missing = tui_legacy_actions() - bash_action_keys() - {"install"}
+        # "install" is handled by run_single_action itself
+        missing = tui_legacy_actions() - bash_action_keys() - bash_mod_action_keys() - {"install"}
         self.assertEqual(missing, set())
 
-    def test_every_bash_action_is_reachable_from_the_ui(self):
-        compose_actions = {"start", "stop", "restart"}
-        self.assertEqual(bash_action_keys() - compose_actions - tui_legacy_actions(), set())
+    def test_every_bash_action_is_in_the_new_main_menu(self):
+        self.assertEqual(bash_action_keys() - tui_main_menu_ids(), set())
 
     def test_main_menu_lists_every_action(self):
         body = function_body(read("server-manager.sh"), "_main_menu_entries")
@@ -55,6 +65,19 @@ class TuiActionKeysTest(unittest.TestCase):
         )
         out = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
         self.assertIn("rc=2", out.stdout)
+
+    def test_mod_action_refuses_bad_ids_and_unknown_actions(self):
+        script = (
+            'source lib/colors.sh; source lib/utils.sh; SELECTED_DIR=/nonexistent; '
+            'eval "$(sed -n \'/^_selected_workshop_path() {/,/^}/p; /^run_mod_action() {/,/^}/p\' server-manager.sh)"; '
+            'run_mod_action mod-info "1;rm"; echo "bad_id=$?"; '
+            'run_mod_action ce-cleanup ""; echo "empty_id=$?"; '
+            'run_mod_action no-such-action 123; echo "unknown=$?"'
+        )
+        out = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertIn("bad_id=2", out.stdout, out.stderr)
+        self.assertIn("empty_id=2", out.stdout)
+        self.assertIn("unknown=2", out.stdout)
 
 
 if __name__ == "__main__":

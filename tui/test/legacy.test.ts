@@ -2,7 +2,9 @@ import { expect, test } from "bun:test"
 import { legacyCommand, runLegacyScreen } from "../src/domain/legacy"
 
 test("command opens one screen of server-manager.sh", () => {
-  expect(legacyCommand("/app", "mods", "alpha")).toEqual(["bash", "/app/server-manager.sh", "--action", "mods", "--instance", "alpha"])
+  expect(legacyCommand("/app", "workshop", "alpha")).toEqual(["bash", "/app/server-manager.sh", "--action", "workshop", "--instance", "alpha"])
+  expect(legacyCommand("/app", "mod-info", "alpha", "1559212036")).toEqual(
+    ["bash", "/app/server-manager.sh", "--action", "mod-info", "--instance", "alpha", "--mod", "1559212036"])
   expect(legacyCommand("/app", "install")).toEqual(["bash", "/app/server-manager.sh", "--action", "install"])
 })
 

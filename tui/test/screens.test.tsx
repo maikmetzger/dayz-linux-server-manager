@@ -106,10 +106,10 @@ test("classic entries open the Bash screen for this instance", async () => {
   const t = await start(app)
   await t.mockInput.pressEnter()
   await tick(20)
-  for (let i = 0; i < 3; i++) await t.mockInput.pressArrow("down")
+  for (let i = 0; i < 4; i++) await t.mockInput.pressArrow("down")
   await t.mockInput.pressEnter()
   await tick(20)
-  expect(app.legacy).toEqual([{ action: "mods", instance: "alpha" }])
+  expect(app.legacy).toEqual([{ action: "workshop", instance: "alpha" }])
 })
 
 test("i opens the installer, Esc goes back, q quits", async () => {

@@ -890,6 +890,34 @@ run_main_action() {
     esac
 }
 
+# Workshop folder of the selected instance (data/ layout first)
+_selected_workshop_path() {
+    local path="${SELECTED_DIR}/data/serverfiles/steamapps/workshop/content/221100"
+    [[ -d "$path" ]] || path="${SELECTED_DIR}/serverfiles/steamapps/workshop/content/221100"
+    printf '%s' "$path"
+}
+
+# Mod Manager steps the new UI hands over until their screens are ported:
+#   ce-link            checklist of new CE files after a sync
+#   ce-cleanup MOD     unlink/unmerge the CE files of a mod before it is removed
+#   mod-info MOD       workshop details; exit code 10 when "add" was chosen
+# Returns 2 for an unknown action or a missing mod ID
+run_mod_action() {
+    local action="$1" mid="$2" workshop_path
+    workshop_path="$(_selected_workshop_path)"
+    [[ "$action" == "ce-link" || "$mid" =~ ^[0-9]+$ ]] || return 2
+    case "$action" in
+        ce-link)
+            local -a ce_mod_ids=() ce_mod_names=() ce_file_paths=() ce_filenames=() ce_types=()
+            scan_new_ce_files "$SELECTED_DIR" "$workshop_path"
+            ce_link_files_dialog "$SELECTED_DIR" "Link CE Files - $SELECTED_NAME"
+            ;;
+        ce-cleanup) cleanup_mod_ce_files "$SELECTED_DIR" "$mid" "$workshop_path" ;;
+        mod-info) _view_mod_details "$mid" "$SELECTED_DIR" "${SELECTED_DIR}/data/config/mods.txt" ;;
+        *) return 2 ;;
+    esac
+}
+
 # Selects an instance by name; returns 1 when there is none
 select_instance_by_name() {
     local name="$1" i
@@ -904,9 +932,10 @@ select_instance_by_name() {
     return 1
 }
 
-# --action KEY --instance NAME: one screen, then exit (exit 2: unknown action or instance)
+# --action KEY --instance NAME [--mod ID]: one screen, then exit
+# (exit 2: unknown action or instance)
 run_single_action() {
-    local action="$1" name="$2"
+    local action="$1" name="$2" mid="${3:-}"
     if [[ "$action" == "install" ]]; then
         bash "${SCRIPT_DIR}/install-dayz-docker.sh"
         return
@@ -915,18 +944,22 @@ run_single_action() {
         show_message "Instance not found: ${name}" "Error"
         return 2
     fi
-    run_main_action "$action"
+    case "$action" in
+        ce-link|ce-cleanup|mod-info) run_mod_action "$action" "$mid" ;;
+        *) run_main_action "$action" ;;
+    esac
 }
 
 # =============================================================================
 # Entry Point
 # =============================================================================
 main() {
-    local action="" instance=""
+    local action="" instance="" mod=""
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --action) action="${2:-}"; shift 2 || break ;;
             --instance) instance="${2:-}"; shift 2 || break ;;
+            --mod) mod="${2:-}"; shift 2 || break ;;
             *) shift ;;
         esac
     done
@@ -941,8 +974,9 @@ main() {
     printf "%s" "$HIDE_CURSOR"
 
     if [[ -n "$action" ]]; then
-        run_single_action "$action" "$instance"
-        return
+        local rc=0
+        run_single_action "$action" "$instance" "$mod" || rc=$?
+        exit "$rc"   # the new UI reads the exit code (mod-info: 10 = add)
     fi
 
     while true; do

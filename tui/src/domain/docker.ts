@@ -98,6 +98,12 @@ export class Docker {
     return last
   }
 
+  /** Runs a command inside a running container, streaming its output. */
+  async exec(container: string, cmd: string[], onLine: (line: string) => void): Promise<RunResult> {
+    onLine(`$ ${cmd.join(" ")}`)
+    return this.runner.run([this.bin, "exec", container, ...cmd], { onLine })
+  }
+
   /** Calls onChange with the container name for every container event of a DayZ container. */
   watchEvents(onChange: (name: string) => void): StreamHandle {
     const cmd = [this.bin, "events", "--filter", "type=container", "--format", "{{.Actor.Attributes.name}}"]

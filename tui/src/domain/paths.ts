@@ -10,6 +10,8 @@ export type Paths = {
   managerData: string
   /** Mod name cache shared with lib/mods.sh */
   modNameCache: string
+  /** Working copy of data/workshop_rules.json (seeded by the entrypoint) */
+  rulesFile: string
 }
 
 export function resolvePaths(env: Record<string, string | undefined> = process.env): Paths {
@@ -21,5 +23,6 @@ export function resolvePaths(env: Record<string, string | undefined> = process.e
     serversRoot: env.DAYZ_SERVERS_ROOT || "/servers",
     managerData,
     modNameCache: join(managerData, "cache", "mod-names.cache"),
+    rulesFile: join(managerData, "workshop_rules.json"),
   }
 }

@@ -5,6 +5,8 @@ import type { ProcessRunner, RunOptions, RunResult, StreamHandle } from "../src/
 import { createManagerStore } from "../src/state/store"
 import type { AppDeps, InstanceDetails } from "../src/app/context"
 import type { LegacyAction } from "../src/domain/legacy"
+import { ModService } from "../src/domain/modservice"
+import { PythonBridge } from "../src/domain/python"
 
 export type Call = { cmd: string[]; opts?: RunOptions }
 
@@ -14,6 +16,11 @@ export class FakeRunner implements ProcessRunner {
   psText = ""
   composeResult: RunResult = { code: 0, stdout: "", stderr: "" }
   composeOutput: string[] = []
+  /** Answers of lib/*.py modules by file name, e.g. "mod_status.py". */
+  python: Record<string, RunResult> = {}
+  /** Output lines and result of `docker exec`. */
+  execOutput: string[] = []
+  execResult: RunResult = { code: 0, stdout: "", stderr: "" }
   /** Set to hold compose calls until release() is called. */
   hold = false
   private held: (() => void)[] = []
@@ -23,6 +30,14 @@ export class FakeRunner implements ProcessRunner {
   async run(cmd: string[], opts?: RunOptions): Promise<RunResult> {
     this.calls.push({ cmd, opts })
     if (cmd[1] === "ps") return { code: 0, stdout: this.psText, stderr: "" }
+    if (cmd[0] === "python3") {
+      const script = cmd[1]?.split("/").at(-1) ?? ""
+      return this.python[script] ?? { code: 1, stdout: "", stderr: `${script}: no fake answer` }
+    }
+    if (cmd[1] === "exec") {
+      for (const line of this.execOutput) opts?.onLine?.(line)
+      return this.execResult
+    }
     if (cmd[1] === "compose") {
       if (this.hold) await new Promise<void>((resolve) => this.held.push(resolve))
       for (const line of this.composeOutput) opts?.onLine?.(line)
@@ -56,6 +71,10 @@ export class FakeRunner implements ProcessRunner {
   composeCalls() {
     return this.calls.filter((c) => c.cmd[1] === "compose")
   }
+
+  pythonCalls(script: string) {
+    return this.calls.filter((c) => c.cmd[0] === "python3" && c.cmd[1]?.endsWith(`/${script}`))
+  }
 }
 
 export function instance(name: string, extra: Partial<Instance> = {}): Instance {
@@ -70,35 +89,62 @@ export const NO_DETAILS: InstanceDetails = {
 export type FakeApp = {
   deps: AppDeps
   runner: FakeRunner
-  legacy: { action: LegacyAction; instance?: string }[]
+  legacy: { action: LegacyAction; instance?: string; modId?: string }[]
+  /** Exit code the fake classic screens answer with, per action. */
+  legacyCodes: Partial<Record<LegacyAction, number>>
+  /** Steam answers for mod names: id -> title. */
+  steamNames: Record<string, string>
   quits: number
 }
 
-export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DETAILS): FakeApp {
+export type FakeAppOptions = { nameCacheFile?: string; rulesFile?: string }
+
+export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DETAILS, options: FakeAppOptions = {}): FakeApp {
   const runner = new FakeRunner()
+  const docker = new Docker(runner)
+  const python = new PythonBridge(runner, "/app/lib")
   const fake: FakeApp = {
     runner,
     legacy: [],
+    legacyCodes: {},
+    steamNames: {},
     quits: 0,
     deps: undefined as unknown as AppDeps,
   }
   fake.deps = {
     store: createManagerStore({
-      docker: new Docker(runner),
+      docker,
       scanInstances: async () => instances,
       eventDebounceMs: 1,
       reconnectMs: 1,
     }),
     loadDetails: async () => details,
-    openLegacy: async (action, inst) => {
-      fake.legacy.push({ action, instance: inst?.name })
-      return 0
+    openLegacy: async (action, inst, modId) => {
+      fake.legacy.push(modId ? { action, instance: inst?.name, modId } : { action, instance: inst?.name })
+      return fake.legacyCodes[action] ?? 0
     },
+    modService: (inst) => new ModService({
+      dir: inst.dir,
+      container: inst.container,
+      python,
+      docker,
+      nameCacheFile: options.nameCacheFile ?? `${inst.dir}/.names`,
+      rulesFile: options.rulesFile ?? `${inst.dir}/.rules.json`,
+      fetch: async (_url, init) => ({ ok: true, json: async () => steamAnswer(fake.steamNames, init) }),
+    }),
     quit: () => {
       fake.quits++
     },
   }
   return fake
+}
+
+/** GetPublishedFileDetails answer for the IDs in the request form. */
+function steamAnswer(names: Record<string, string>, init: RequestInit) {
+  const form = init.body as URLSearchParams
+  const ids = [...form.entries()].filter(([key]) => key.startsWith("publishedfileids")).map(([, id]) => id)
+  const details = ids.filter((id) => names[id]).map((id) => ({ publishedfileid: id, title: names[id] }))
+  return { response: { publishedfiledetails: details } }
 }
 
 export const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))

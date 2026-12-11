@@ -10,6 +10,8 @@
 - `export` / `import` commands for direct file access, `ufw` command to open an instance's ports
 - `./dayz-manager preview`: first part of the new UI (OpenTUI + SolidJS in `tui/`): instance list and start/stop/restart with live status from Docker events; screens not ported yet open the classic TUI
 - `server-manager.sh --action KEY --instance NAME` opens a single screen of the classic TUI
+- New UI: native Mod Manager (load order, client/server type, add, remove with dependency check, sync and fix with streamed output, update check, scrolling for long lists)
+- `server-manager.sh --action mod-info|ce-link|ce-cleanup --mod ID` for the mod screens the new UI still borrows
 
 ### Changed
 - `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container

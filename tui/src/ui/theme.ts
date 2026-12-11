@@ -12,7 +12,8 @@ export const theme = {
   ok: "#40c040",
   warn: "#ffcc00",
   error: "#ff5050",
-  panelBg: "#101010",
+  /** Opaque terminal black, for boxes drawn on top of a screen. */
+  background: "#000000",
   headerBg: "#3a0000",
 } as const
 

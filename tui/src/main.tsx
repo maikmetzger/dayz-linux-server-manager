@@ -7,6 +7,7 @@ import { Docker } from "./domain/docker"
 import { scanInstances } from "./domain/instances"
 import { legacyCommand, runLegacyScreen } from "./domain/legacy"
 import { readModSummary } from "./domain/mods"
+import { ModService } from "./domain/modservice"
 import { resolvePaths } from "./domain/paths"
 import { bunRunner } from "./domain/process"
 import { PythonBridge, readConfigValue } from "./domain/python"
@@ -15,6 +16,7 @@ import { join } from "node:path"
 
 const paths = resolvePaths()
 const python = new PythonBridge(bunRunner, paths.libDir)
+const docker = new Docker(bunRunner)
 const renderer = await createCliRenderer({ exitOnCtrlC: false })
 
 function quit(): never {
@@ -23,7 +25,7 @@ function quit(): never {
 }
 
 const deps: AppDeps = {
-  store: createManagerStore({ docker: new Docker(bunRunner), scanInstances: () => scanInstances(paths.serversRoot) }),
+  store: createManagerStore({ docker, scanInstances: () => scanInstances(paths.serversRoot) }),
   async loadDetails(inst) {
     const [mods, hostname] = await Promise.all([
       readModSummary(inst.dir, paths.modNameCache),
@@ -31,7 +33,11 @@ const deps: AppDeps = {
     ])
     return { mods, hostname }
   },
-  openLegacy: (action, inst) => runLegacyScreen(renderer, legacyCommand(paths.appDir, action, inst?.name)),
+  openLegacy: (action, inst, modId) => runLegacyScreen(renderer, legacyCommand(paths.appDir, action, inst?.name, modId)),
+  modService: (inst) => new ModService({
+    dir: inst.dir, container: inst.container, python, docker,
+    nameCacheFile: paths.modNameCache, rulesFile: paths.rulesFile,
+  }),
   quit,
 }
 

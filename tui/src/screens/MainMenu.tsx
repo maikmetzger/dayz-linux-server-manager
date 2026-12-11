@@ -29,7 +29,7 @@ export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] 
     { id: "stop", label: "Stop server" },
     { id: "restart", label: "Restart server" },
     separator("s1"),
-    classic("mods", "Mod Manager", modTag, modTag === CLASSIC ? undefined : theme.warn),
+    { id: "mods", label: "Mod Manager", tag: modTag === CLASSIC ? undefined : modTag, tagColor: theme.warn },
     classic("workshop", "Workshop"),
     classic("wipe", "Wipe server data"),
     separator("s2"),
@@ -59,7 +59,7 @@ function InfoRow(props: { label: string; value: string; color?: string }) {
   )
 }
 
-export function MainMenu(props: { instance: Instance; onBack: () => void }) {
+export function MainMenu(props: { instance: Instance; onBack: () => void; onOpenMods: () => void }) {
   const app = useApp()
   const overlay = useOverlay()
   const store = app.store
@@ -98,6 +98,7 @@ export function MainMenu(props: { instance: Instance; onBack: () => void }) {
 
   const menu = createMenuState(items, (item) => {
     if (item.id === "back") return props.onBack()
+    if (item.id === "mods") return props.onOpenMods()
     if (COMPOSE_ACTIONS.includes(item.id as ComposeAction)) return void runCompose(item.id as ComposeAction)
     void openClassic(item.id as LegacyAction)
   })

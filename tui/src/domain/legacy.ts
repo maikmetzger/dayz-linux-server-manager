@@ -2,10 +2,15 @@
 // terminal over (suspend), bash runs one screen, then the renderer takes it back.
 import { join } from "node:path"
 
-/** Action keys of run_main_action in server-manager.sh, plus "install" for the installer. */
+/** Action keys of run_main_action in server-manager.sh, "install" for the installer
+ *  and the Mod Manager steps of run_mod_action (they take a mod ID). */
 export type LegacyAction =
-  | "mods" | "workshop" | "wipe" | "loot" | "settings" | "rcon-settings" | "control"
+  | "workshop" | "wipe" | "loot" | "settings" | "rcon-settings" | "control"
   | "mod-configs" | "admin" | "console" | "logs" | "shell" | "update" | "install"
+  | "ce-link" | "ce-cleanup" | "mod-info"
+
+/** Exit code of "mod-info" when the user chose to add the mod (_view_mod_details). */
+export const MOD_INFO_ADD = 10
 
 export interface TerminalOwner {
   suspend(): Promise<void>
@@ -24,9 +29,11 @@ export const spawnInteractive: InteractiveSpawn = async (cmd) => {
   }
 }
 
-export function legacyCommand(appDir: string, action: LegacyAction, instance?: string): string[] {
+export function legacyCommand(appDir: string, action: LegacyAction, instance?: string, modId?: string): string[] {
   const cmd = ["bash", join(appDir, "server-manager.sh"), "--action", action]
-  return instance ? [...cmd, "--instance", instance] : cmd
+  if (instance) cmd.push("--instance", instance)
+  if (modId) cmd.push("--mod", modId)
+  return cmd
 }
 
 /** Exit code of the Bash screen. The renderer is resumed even when bash fails. */
