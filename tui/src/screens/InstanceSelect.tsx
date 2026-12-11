@@ -1,0 +1,90 @@
+// First screen: all instances with their live container status.
+import { createMemo, Show } from "solid-js"
+import { statusLabel } from "../domain/docker"
+import type { Instance } from "../domain/instances"
+import { useApp } from "../app/context"
+import { Header } from "../ui/Header"
+import { KeyBar } from "../ui/KeyBar"
+import { createMenuState, type MenuItem } from "../ui/Menu"
+import { Table, type Cell, type Column } from "../ui/Table"
+import { useKeys } from "../ui/keys"
+import { useOverlay } from "../ui/overlay"
+import { statusColor, statusDot, theme } from "../ui/theme"
+
+const COLUMNS: Column[] = [
+  { title: "", width: 2 },
+  { title: "Instance", grow: 1 },
+  { title: "Status", width: 14 },
+  { title: "Ports", width: 14 },
+  { title: "Network", width: 9 },
+]
+
+export function portsText(inst: Instance): string {
+  if (!inst.port) return "-"
+  return inst.queryPort ? `${inst.port}/${inst.queryPort}` : inst.port
+}
+
+export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
+  const app = useApp()
+  const overlay = useOverlay()
+  const store = app.store
+
+  const items = createMemo<MenuItem[]>(() => store.instances().map((inst) => ({ id: inst.name, label: inst.name })))
+  const menu = createMenuState(items, (item) => {
+    const inst = store.instances().find((i) => i.name === item.id)
+    if (inst) props.onOpen(inst)
+  })
+
+  const rows = createMemo<Cell[][]>(() =>
+    store.instances().map((inst) => {
+      const label = statusLabel(store.statusOf(inst))
+      const busy = store.busyOf(inst)
+      return [
+        { text: statusDot(label), color: statusColor(label) },
+        { text: inst.name },
+        { text: busy ? `${busy}...` : label, color: busy ? theme.warn : statusColor(label) },
+        { text: portsText(inst), color: theme.dim },
+        { text: inst.hostNetwork ? "host" : "bridge", color: theme.dim },
+      ]
+    }),
+  )
+
+  async function openInstaller() {
+    await app.openLegacy("install")
+    await store.refresh()
+  }
+
+  useKeys((key) => {
+    if (menu.handleKey(key)) return
+    switch (key.name) {
+      case "i": return void openInstaller()
+      case "r": return void store.refresh()
+      case "q": case "escape": return app.quit()
+      case "?": return void overlay.alert("Keys",
+        "Up/Down select, Enter open an instance, i install or manage instances (classic screen), " +
+        "r reload the list, q quit. The status updates by itself while the screen is open.")
+    }
+  })
+
+  return (
+    <box flexDirection="column" flexGrow={1}>
+      <Header title="DayZ Server Manager" />
+      <box flexDirection="column" flexGrow={1} padding={1} gap={1}>
+        <Show when={store.dockerError()}>
+          {(error) => <text fg={theme.error} wrapMode="word">Docker is not reachable: {error()}</text>}
+        </Show>
+        <box border borderStyle="rounded" borderColor={theme.accent} title=" Instances " flexDirection="column">
+          <Table columns={COLUMNS} rows={rows()} selected={menu.selected()}
+            emptyText={store.loaded() ? "No instances yet. Press i to create one." : "Loading..."} />
+        </box>
+      </box>
+      <KeyBar keys={[
+        { key: "Enter", label: "open" },
+        { key: "i", label: "install/manage" },
+        { key: "r", label: "reload" },
+        { key: "?", label: "help" },
+        { key: "q", label: "quit" },
+      ]} />
+    </box>
+  )
+}

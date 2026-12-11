@@ -92,8 +92,8 @@ stack_src_hash() {
 
 # Files the manager image is built from (sorted, relative to SCRIPT_DIR)
 stack_manager_sources() {
-    (cd "${SCRIPT_DIR}" && find . -type f \
-        \( -path ./.git -o -path ./.claude -o -path ./.auto-claude -o -path ./tests -o -path ./docs -o -name '__pycache__' \) -prune -o \
+    (cd "${SCRIPT_DIR}" && find . \
+        \( -path ./.git -o -path ./.claude -o -path ./.auto-claude -o -path ./tests -o -path ./docs -o -path ./tui/node_modules -o -path ./tui/test -o -name '__pycache__' \) -prune -o \
         -type f ! -name '*.pyc' ! -name '*.md' ! -name 'workshop_cache*.json' -print \
         | sed 's#^\./##' | LC_ALL=C sort)
 }

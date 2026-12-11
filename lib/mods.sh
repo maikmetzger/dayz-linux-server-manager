@@ -14,7 +14,12 @@ _DAYZ_MODS_LOADED=1
 # Mod Name Cache (Steam API)
 # -----------------------------------------------------------------------------
 
-MOD_CACHE_DIR="${HOME}/.cache/dayz-server-manager"
+# In the manager container HOME is temporary, so the cache lives in the volume
+if [[ -n "${DAYZ_MANAGER_DATA:-}" ]]; then
+    MOD_CACHE_DIR="${DAYZ_MANAGER_DATA}/cache"
+else
+    MOD_CACHE_DIR="${HOME}/.cache/dayz-server-manager"
+fi
 MOD_CACHE_FILE="${MOD_CACHE_DIR}/mod-names.cache"
 mkdir -p "$MOD_CACHE_DIR" 2>/dev/null || true
 

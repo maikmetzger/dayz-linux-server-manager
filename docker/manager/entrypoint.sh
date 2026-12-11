@@ -4,6 +4,7 @@
 # =============================================================================
 # Started by the host launcher (dayz-manager). Commands:
 #   tui                    Bash TUI (server-manager.sh)                user
+#   preview                new OpenTUI app (tui/), phase 2             user
 #   install [ARGS]         instance installer (install-dayz-docker.sh) user
 #   migrate                move old ~/servers instances into the volume  root
 #   export NAME [--all]    copy instance files to /transfer             root
@@ -45,6 +46,7 @@ main() {
     [[ $# -gt 0 ]] && shift
     case "${cmd}" in
         tui)     seed_manager_data; exec bash "${SCRIPT_DIR}/server-manager.sh" ;;
+        preview) seed_manager_data; cd "${SCRIPT_DIR}/tui" && exec bun src/main.tsx ;;
         install) seed_manager_data; exec bash "${SCRIPT_DIR}/install-dayz-docker.sh" "$@" ;;
         migrate) source "${SCRIPT_DIR}/lib/migrate.sh"; migrate_all "/legacy" ;;
         export)  source "${SCRIPT_DIR}/lib/transfer.sh"; transfer_export "$@" ;;

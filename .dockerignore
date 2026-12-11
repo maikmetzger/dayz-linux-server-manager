@@ -3,6 +3,8 @@
 .claude
 .auto-claude
 tests
+tui/node_modules
+tui/test
 **/__pycache__
 **/*.pyc
 data/workshop_cache*.json

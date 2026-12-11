@@ -102,6 +102,8 @@ All instances live in one Docker volume (`dayz-servers`), one folder per instanc
 ```
 Other commands: `./dayz-manager help`.
 
+**Preview of the new UI:** `./dayz-manager preview` opens the new interface (work in progress). It lists the instances and starts, stops and restarts them with a live status that updates by itself. Entries marked `classic` open the familiar screens and return to the new UI when you leave them.
+
 ### Upgrading from the folder layout
 Older versions kept each instance in a folder under `~/servers`. On the first start `./dayz-manager` finds them and offers to move them into the volume (or run `./dayz-manager migrate`). Running servers are stopped for the copy and can be started again right after. The copy needs as much free disk space as the old instances use. The old folders are not deleted: they stay as a backup with a `MIGRATED.txt` note.
 

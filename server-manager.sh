@@ -769,141 +769,168 @@ log_browser_menu() {
 # =============================================================================
 # Main Menu
 # =============================================================================
+# Every entry has an action key. The new UI (tui/) opens screens it has not
+# ported yet with: server-manager.sh --action KEY --instance NAME
+
+# Header text after the instance name: status and update summary
+_main_menu_title() {
+    local status="$1" update_summary="$2"
+    local status_text="${WHITE}● STOPPED]${RESET}"
+    [[ "$status" == "RUNNING" ]] && status_text="${GREEN}● RUNNING${WHITE}]${RESET}"
+    local suffix=""
+    [[ -n "$update_summary" ]] && suffix=" ${YELLOW}${update_summary}${RESET}"
+    printf '%s' "DayZ: $SELECTED_NAME [$status_text${suffix}"
+}
+
+# Fills the caller's items and keys arrays (same index = same entry)
+_main_menu_entries() {
+    local update_summary="$1"
+    local mod_label="⚒️|Mod Manager"
+    if [[ -f "${SELECTED_DIR}/data/config/.needs_sync" ]]; then
+        mod_label="⚒️|Mod Manager ${YELLOW}[ SYNC NEEDED ]${RESET}"
+    elif [[ -n "$update_summary" ]]; then
+        mod_label="⚒️|Mod Manager ${YELLOW}${update_summary}${RESET}"
+    fi
+    local sep="--------------------"
+    local -a entries=(
+        "start|▶️|Start Server" "stop|⏹️|Stop Server" "restart|🔄|Restart Server" "-|$sep"
+        "mods|$mod_label" "workshop|🌐|Workshop" "wipe|🧹|Wipe Server Data" "-|$sep"
+        "loot|📦|Loot Economy" "settings|🔧|Server Settings" "rcon-settings|🔐|RCON Settings"
+        "control|🖥️|Server Control" "mod-configs|📁|Mod Configs" "admin|👤|Admin Tools" "-|$sep"
+        "console|🎮|RCON Console" "logs|📜|View Logs" "shell|💻|Enter Shell" "-|$sep"
+        "update|⬆️|Update Server" "-|$sep" "back|←|Switch Instance"
+    )
+    items=(); keys=()
+    local entry
+    for entry in "${entries[@]}"; do
+        keys+=("${entry%%|*}")
+        items+=("${entry#*|}")
+    done
+}
+
 main_menu() {
     local selection=0
+    local -a items=() keys=()
     while true; do
-        local status
+        local status update_summary=""
         status="$(get_container_status "$SELECTED_CONTAINER")"
-        
-        local status_text="${WHITE}● STOPPED]${RESET}"
-        [[ "$status" == "RUNNING" ]] && status_text="${GREEN}● RUNNING${WHITE}]${RESET}"
-        
-        # Get update summary for header
-        local update_summary=""
         update_summary=$(get_update_summary "$SELECTED_DIR" 2>/dev/null || true)
-        local header_suffix=""
-        if [[ -n "$update_summary" ]]; then
-            header_suffix=" ${YELLOW}${update_summary}${RESET}"
-        fi
-        
-        # Determine menu item labels (highlight if updates available)
-        local mod_label="⚒️|Mod Manager"
-        local update_label="⬆️|Update Server"
-        local needs_sync_file="${SELECTED_DIR}/data/config/.needs_sync"
-        
-        if [[ -f "$needs_sync_file" ]]; then
-            mod_label="⚒️|Mod Manager ${YELLOW}[ SYNC NEEDED ]${RESET}"
-        elif [[ -n "$update_summary" ]]; then
-            mod_label="⚒️|Mod Manager ${YELLOW}${update_summary}${RESET}"
-        fi
-        
-        local -a items=(
-            "▶️|Start Server"
-            "⏹️|Stop Server"
-            "🔄|Restart Server"
-            "--------------------"
-            "$mod_label"
-            "🌐|Workshop"
-            "🧹|Wipe Server Data"
-            "--------------------"
-            "📦|Loot Economy"
-            "🔧|Server Settings"
-            "🔐|RCON Settings"
-            "🖥️|Server Control"
-            "📁|Mod Configs"
-            "👤|Admin Tools"
-            "--------------------"
-            "🎮|RCON Console"
-            "📜|View Logs"
-            "💻|Enter Shell"
-            "--------------------"
-            "$update_label"
-            "--------------------"
-            "←|Switch Instance"
-        )
-        
-        if ! run_menu items "DayZ: $SELECTED_NAME [$status_text${header_suffix}" $selection; then
-            return
-        fi
-        
+        _main_menu_entries "$update_summary"
+
+        run_menu items "$(_main_menu_title "$status" "$update_summary")" $selection || return
         selection=$MENU_RESULT
-        local selected_item="${items[$MENU_RESULT]}"
-        
-        case "$selected_item" in
-            "▶️|Start Server") run_with_output "Starting Server" bash -c "cd '$SELECTED_DIR' && $DOCKER compose up -d" ;;
-            "⏹️|Stop Server") run_with_output "Stopping Server" bash -c "cd '$SELECTED_DIR' && $DOCKER compose stop" ;;
-            "🔄|Restart Server") run_with_output "Restarting Server" bash -c "cd '$SELECTED_DIR' && $DOCKER compose stop && $DOCKER compose up -d" ;;
-            "⚒️|Mod Manager"*) mod_manager || true ;;
-            "🌐|Workshop") workshop_browser "$SELECTED_DIR" || true ;;
-            "🧹|Wipe Server Data") wipe_menu || true ;;
-            "📦|Loot Economy") types_selection_menu "$SELECTED_DIR" "$SELECTED_CONTAINER" || true ;;
-            "🔧|Server Settings")
-                local server_path="${SELECTED_DIR}/data/config/serverDZ.cfg"
-                if [[ -f "$server_path" ]]; then
-                    config_category_editor "$SELECTED_CONTAINER" "$server_path" "serverDZ"
-                else
-                    show_message "Server config not found: serverDZ.cfg" "Error"
-                fi
-                ;;
-            "🔐|RCON Settings")
-                local rcon_path="${SELECTED_DIR}/data/config/BEServer_x64.cfg"
-                if [[ -f "$rcon_path" ]]; then
-                    config_category_editor "$SELECTED_CONTAINER" "$rcon_path" "BEServer"
-                else
-                    show_message "RCON config not found: BEServer_x64.cfg" "Error"
-                fi
-                ;;
-            "🖥️|Server Control") server_control_menu "$SELECTED_DIR" || true ;;
-            "📁|Mod Configs")
-                local profile_dir="${SELECTED_DIR}/data/profile"
-                mod_config_browser "$profile_dir" || true
-                ;;
-            "👤|Admin Tools")
-                source "${SCRIPT_DIR}/lib/admin_config.sh"
-                admin_tools_menu "$SELECTED_DIR" || true
-                ;;
-            "🎮|RCON Console")
-                 printf "%s" "$SHOW_CURSOR" "$CLEAR_SCREEN"
-                 set +e
-                 "${SCRIPT_DIR}/rcon.sh" "$SELECTED_DIR"
-                 local ret=$?
-                 set -e
-                 if [[ $ret -ne 130 ]]; then
-                     printf "\n%s%sPress Enter to return to menu...%s" "$DIM" "$BOLD" "$RESET"
-                     read -rsn1
-                 fi
-                 ;;
-            "📜|View Logs") log_browser_menu || true ;;
-            "💻|Enter Shell")
-                if [[ "$status" != "RUNNING" ]]; then
-                    show_message "Container must be running."
-                else
-                    printf "%s" "$SHOW_CURSOR" "$CLEAR_SCREEN"
-                    $DOCKER exec -it "$SELECTED_CONTAINER" /bin/bash || echo "Container not running"
-                    read -rp "Press Enter to continue..."
-                    printf "%s" "$HIDE_CURSOR"
-                fi
-                ;;
-            "⬆️|Update Server")
-                local status
-                status="$(get_container_status "$SELECTED_CONTAINER")"
-                if [[ "$status" != "RUNNING" ]]; then
-                    show_message "Container must be running to update"
-                else
-                    run_with_output "Updating Server" $DOCKER exec "$SELECTED_CONTAINER" /dayz/run.sh update-server
-                fi
-                ;;
-            "←|Switch Instance"|----*)
-                return
-                ;;
+        case "${keys[$MENU_RESULT]}" in
+            back|-) return ;;
+            *) run_main_action "${keys[$MENU_RESULT]}" || true ;;
         esac
     done
+}
+
+# Opens a config file in the category editor, or says which file is missing
+_open_config_editor() {
+    local file="$1" kind="$2"
+    local path="${SELECTED_DIR}/data/config/${file}"
+    if [[ -f "$path" ]]; then
+        config_category_editor "$SELECTED_CONTAINER" "$path" "$kind"
+    else
+        show_message "Config not found: ${file}" "Error"
+    fi
+}
+
+_open_rcon_console() {
+    printf "%s" "$SHOW_CURSOR" "$CLEAR_SCREEN"
+    local ret=0
+    "${SCRIPT_DIR}/rcon.sh" "$SELECTED_DIR" || ret=$?
+    if [[ $ret -ne 130 ]]; then
+        printf "\n%s%sPress Enter to return to menu...%s" "$DIM" "$BOLD" "$RESET"
+        read -rsn1 || true
+    fi
+}
+
+_open_shell() {
+    if [[ "$(get_container_status "$SELECTED_CONTAINER")" != "RUNNING" ]]; then
+        show_message "Container must be running."
+        return
+    fi
+    printf "%s" "$SHOW_CURSOR" "$CLEAR_SCREEN"
+    $DOCKER exec -it "$SELECTED_CONTAINER" /bin/bash || echo "Container not running"
+    read -rp "Press Enter to continue..." || true
+    printf "%s" "$HIDE_CURSOR"
+}
+
+_update_server() {
+    if [[ "$(get_container_status "$SELECTED_CONTAINER")" != "RUNNING" ]]; then
+        show_message "Container must be running to update"
+        return
+    fi
+    run_with_output "Updating Server" $DOCKER exec "$SELECTED_CONTAINER" /dayz/run.sh update-server
+}
+
+# Runs one main menu action for SELECTED_*; returns 2 for an unknown key
+run_main_action() {
+    local compose="cd '$SELECTED_DIR' && $DOCKER compose"
+    case "$1" in
+        start) run_with_output "Starting Server" bash -c "$compose up -d" ;;
+        stop) run_with_output "Stopping Server" bash -c "$compose stop" ;;
+        restart) run_with_output "Restarting Server" bash -c "$compose stop && $compose up -d" ;;
+        mods) mod_manager ;;
+        workshop) workshop_browser "$SELECTED_DIR" ;;
+        wipe) wipe_menu ;;
+        loot) types_selection_menu "$SELECTED_DIR" "$SELECTED_CONTAINER" ;;
+        settings) _open_config_editor "serverDZ.cfg" "serverDZ" ;;
+        rcon-settings) _open_config_editor "BEServer_x64.cfg" "BEServer" ;;
+        control) server_control_menu "$SELECTED_DIR" ;;
+        mod-configs) mod_config_browser "${SELECTED_DIR}/data/profile" ;;
+        admin) source "${SCRIPT_DIR}/lib/admin_config.sh"; admin_tools_menu "$SELECTED_DIR" ;;
+        console) _open_rcon_console ;;
+        logs) log_browser_menu ;;
+        shell) _open_shell ;;
+        update) _update_server ;;
+        *) return 2 ;;
+    esac
+}
+
+# Selects an instance by name; returns 1 when there is none
+select_instance_by_name() {
+    local name="$1" i
+    scan_instances
+    for i in "${!INSTANCE_NAMES[@]}"; do
+        [[ "${INSTANCE_NAMES[$i]}" == "$name" ]] || continue
+        SELECTED_DIR="${INSTANCE_DIRS[$i]}"
+        SELECTED_NAME="${INSTANCE_NAMES[$i]}"
+        SELECTED_CONTAINER="${INSTANCE_CONTAINERS[$i]}"
+        return 0
+    done
+    return 1
+}
+
+# --action KEY --instance NAME: one screen, then exit (exit 2: unknown action or instance)
+run_single_action() {
+    local action="$1" name="$2"
+    if [[ "$action" == "install" ]]; then
+        bash "${SCRIPT_DIR}/install-dayz-docker.sh"
+        return
+    fi
+    if ! select_instance_by_name "$name"; then
+        show_message "Instance not found: ${name}" "Error"
+        return 2
+    fi
+    run_main_action "$action"
 }
 
 # =============================================================================
 # Entry Point
 # =============================================================================
 main() {
+    local action="" instance=""
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --action) action="${2:-}"; shift 2 || break ;;
+            --instance) instance="${2:-}"; shift 2 || break ;;
+            *) shift ;;
+        esac
+    done
+
     get_term_size
     
     if [[ $TERM_ROWS -lt 15 ]] || [[ $TERM_COLS -lt 50 ]]; then
@@ -912,7 +939,12 @@ main() {
     fi
     
     printf "%s" "$HIDE_CURSOR"
-    
+
+    if [[ -n "$action" ]]; then
+        run_single_action "$action" "$instance"
+        return
+    fi
+
     while true; do
         select_instance
         main_menu

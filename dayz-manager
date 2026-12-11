@@ -27,6 +27,9 @@ DayZ Manager
 
 USAGE:
   ./dayz-manager                       Open the server manager (TUI)
+  ./dayz-manager preview               Open the new UI (work in progress: instances,
+                                       start/stop with live status, other screens
+                                       open the classic TUI)
   ./dayz-manager install [OPTIONS]     Create an instance (see: install --help)
   ./dayz-manager migrate               Move old ~/servers instances into the volume
   ./dayz-manager export NAME DIR [--all]
@@ -137,10 +140,11 @@ offer_migration() {
 # Commands
 # -----------------------------------------------------------------------------
 
+# Usage: cmd_start [tui|preview]
 cmd_start() {
     prepare
     offer_migration
-    run_manager 1 tui
+    run_manager 1 "${1:-tui}"
 }
 
 cmd_install() { prepare; run_manager 1 install "$@"; }
@@ -187,6 +191,7 @@ main() {
     [[ $# -gt 0 ]] && shift
     case "${cmd}" in
         start)          cmd_start ;;
+        preview)        cmd_start preview ;;
         install)        cmd_install "$@" ;;
         migrate)        prepare; cmd_migrate ;;
         export)         prepare; cmd_export "$@" ;;

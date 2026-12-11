@@ -1,6 +1,6 @@
 # Porting Plan: OpenTUI Manager in Docker
 
-Status: **phase 1 done** (Bash TUI runs in the manager container, instances in a volume). The UI port has not started.
+Status: **phase 2 done**. The Bash TUI runs in the manager container (default), the new UI runs as `./dayz-manager preview` with instance list and start/stop/restart; other screens open the Bash TUI.
 
 ## 1. Goal
 
@@ -229,18 +229,36 @@ limit through a compose override.
 
 Done when: existing instances run as before, managed by the Bash TUI inside the manager container.
 
-### Phase 2: New app foundation
+### Phase 2: New app foundation: done
 
-- [ ] `tui/` project: Bun + OpenTUI + SolidJS, `tsconfig.json`, `bunfig.toml`
-- [ ] Component library: `Menu`, `Dialog`, `Confirm`, `Header`, `KeyBar`, `Table`
-- [ ] Domain modules in TS: docker (async, `docker events` for live status), instances, mods
-- [ ] Bridge to Python modules (spawn with argv/stdin, parse JSON)
-- [ ] Screens: instance selector, main menu, start/stop/restart with live status
-- [ ] Tests with `bun test` and `testRender` snapshots
-- [ ] Check whether the renderer can hand the terminal to the Bash TUI and take it back
-      (to open screens that are not ported yet)
+- [x] `tui/` project: Bun + OpenTUI 0.9.17 + SolidJS 1.9.20 (pinned), `tsconfig.json`, `bunfig.toml`
+- [x] Component library in `tui/src/ui`: `Menu`, `Dialog`, `Confirm`, `Header`, `KeyBar`, `Table`, plus
+      key routing (`keys.tsx`: only the top layer gets a key) and `alert()`/`confirm()` (`overlay.tsx`)
+- [x] Domain modules in TS (`tui/src/domain`): docker (async, `docker events` for live status), instances, mods
+- [x] Bridge to Python modules (`python.ts`: argv/stdin, JSON); used for the server name through `config_parser.py`
+- [x] Screens: instance selector, main menu, start/stop/restart with live status and streamed output
+- [x] Tests with `bun test` and `testRender` snapshots (`tui/test`), plus `tests/test_tui_actions.py`
+      that keeps the action keys of both UIs in step
+- [x] The renderer hands the terminal to the Bash TUI and takes it back: `renderer.suspend()`,
+      `server-manager.sh --action KEY --instance NAME`, `renderer.resume()`. Verified in the manager
+      container: classic config editor opened from the new UI, value saved, new UI shown again with
+      the new value and working keys.
 
-Done when: the new app can list, start and stop instances with live status.
+Start it with `./dayz-manager preview`. The Bash TUI stays the default until phase 3 is done.
+
+Verified end to end in the sandbox (manager image with Bun, stand in server image): list,
+start with streamed compose output, status changes made outside the app (`docker stop`,
+`docker start`) appear without a key press, restart keeps the screen usable while compose waits,
+classic screen round trip, quit leaves the servers running.
+
+Learned on the way:
+
+- `<span fg=...>` is ignored in 0.9.17, colors on spans need `style={{ fg }}`.
+- Every `useKeyboard` handler sees every key. Without own routing, Enter that closes a dialog
+  also triggers the menu below. Hence `keys.tsx`.
+- Non keyed `<Match>` with an accessor throws "Stale read" when a handler closes it; use `keyed`.
+- A `docker events` stream must report the end of the process, not of the pipe.
+- Found a phase 1 bug: the image source hash included `.git`, so every commit rebuilt the manager image.
 
 ### Phase 3: Port screens (ordered by value)
 
@@ -268,7 +286,8 @@ regression tests ported where they exist.
 
 - **OpenTUI is pre 1.0** (0.9.x, frequent releases). Pin versions, keep own component layer.
 - **`TextTable` and `EmbeddedTerminal`** are not Solid intrinsics, they need `extend()`. Not tried yet.
-- **Handing the terminal back to Bash** during the transition is unverified (phase 2 check).
+- **Handing the terminal back to Bash** works (phase 2). Screens that take over the terminal for a
+  long time (RCON console, logs) still run in Bash until they are ported.
 - **Windows Firewall and LAN reachability** need a real Windows test.
 - **Docker socket access equals root on the host.** Not new (today the script uses `sudo docker`), but document it.
 - **File access for users who edit configs via SFTP** changes; covered by in app editors plus export/import.

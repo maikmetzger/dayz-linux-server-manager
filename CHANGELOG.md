@@ -8,6 +8,8 @@
 - Server image with `run.sh` and the ban expiry daemon built in (`docker/server/Dockerfile`)
 - Migration of old `~/servers` instances into the volume, with copy check and the old folder kept as backup
 - `export` / `import` commands for direct file access, `ufw` command to open an instance's ports
+- `./dayz-manager preview`: first part of the new UI (OpenTUI + SolidJS in `tui/`): instance list and start/stop/restart with live status from Docker events; screens not ported yet open the classic TUI
+- `server-manager.sh --action KEY --instance NAME` opens a single screen of the classic TUI
 
 ### Changed
 - `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container
@@ -16,6 +18,8 @@
 
 ### Fixed
 - Ban expiry daemon failed with `ModuleNotFoundError: rowfmt` (the file was never copied into the container)
+- The manager image was rebuilt after every commit or fetch: the source hash included `.git`
+- Mod names were looked up again on every start of the manager container (cache was in the temporary home folder)
 
 ## 1.0.0
 

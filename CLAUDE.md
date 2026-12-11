@@ -14,6 +14,7 @@ The host only needs Docker. The TUI runs in a manager container (`docker/manager
 # Start the manager (builds images, offers migration, runs the TUI in its container)
 ./dayz-manager                 # ./server-manager.sh on the host does the same
 ./dayz-manager help            # install, migrate, export, import, ufw, build, shell
+./dayz-manager preview         # new OpenTUI app (tui/), work in progress
 
 # Old host mode (instances not migrated yet)
 DAYZ_HOST_MODE=1 bash server-manager.sh
@@ -24,6 +25,7 @@ DAYZ_HOST_MODE=1 bash server-manager.sh
 # Run tests
 python3 -m pytest tests/
 python3 tests/test_merge_tracking.py
+(cd tui && bun install && bun test && bunx tsc --noEmit)
 
 # Syntax validation
 bash -n lib/*.sh
@@ -34,8 +36,9 @@ python3 -m py_compile lib/*.py
 
 ### Entry Points
 - `dayz-manager` - Host launcher: builds images, creates the volume, migration, export/import, runs the manager container
-- `docker/manager/entrypoint.sh` - Commands inside the manager container (tui, install, migrate, export, import, ports)
-- `server-manager.sh` - Main TUI menu (instance selector, mod manager, config editor); on the host it forwards to `dayz-manager`
+- `docker/manager/entrypoint.sh` - Commands inside the manager container (tui, preview, install, migrate, export, import, ports)
+- `server-manager.sh` - Main TUI menu (instance selector, mod manager, config editor); on the host it forwards to `dayz-manager`. `--action KEY --instance NAME` opens one screen (keys: `run_main_action`)
+- `tui/src/main.tsx` - New UI (Bun + OpenTUI + SolidJS), see "New UI" below
 - `run.sh` - Server container script (mod sync, server startup), baked into the server image
 - `rcon.sh` - BattlEye RCON wrapper
 - `install-dayz-docker.sh` - Setup wizard: Docker on the host, instance creation inside the manager
@@ -65,6 +68,15 @@ Libraries are sourced at startup via a loop. Each has double-source guards.
 - `instance_files.sh` - Compose file and marker of an instance (volume subpaths, never relative bind mounts)
 - `migrate.sh` - Old `~/servers` folders into the volume (runs as root in the manager)
 - `transfer.sh` - Export/import of instance files (runs as root in the manager)
+
+### New UI (tui/)
+Port of the Bash TUI, phase 2 of `docs/PORTING.md`. Pinned versions in `tui/package.json` (OpenTUI is pre 1.0).
+- `src/domain/` - No UI: `process.ts` (async spawn, `ProcessRunner` for fakes), `docker.ts`, `instances.ts`, `mods.ts`, `python.ts` (lib/*.py bridge), `legacy.ts` (hands the terminal to `server-manager.sh --action`)
+- `src/state/store.ts` - Solid signals; `docker events` keep the status live
+- `src/ui/` - Own components over OpenTUI (`Menu`, `Table`, `Dialog`, `Confirm`, `Header`, `KeyBar`); `keys.tsx` routes keys to the top layer only, `overlay.tsx` gives screens `alert()`/`confirm()`
+- `src/screens/` - `InstanceSelect`, `MainMenu`; entries not ported yet are `LegacyAction` keys
+- Span colors: `<span style={{ fg }}>` (a plain `fg` prop is ignored in 0.9.17)
+- Never block: no `spawnSync`, long actions stream their output
 
 ### Layer Dependencies
 ```
@@ -138,3 +150,4 @@ into the server at `/dayz/<dir>` as a volume subpath (`lib/instance_files.sh`).
 - Write regression test for every bug fix
 - Make code mockable: wrap steamcmd, curl, docker
 - Python CLI tools should be runnable standalone with `--test-*` flags
+- `tui/test/`: `bun test`, fakes in `test/fakes.ts`, screen snapshots via `testRender` (update with `bun test --update-snapshots`)
