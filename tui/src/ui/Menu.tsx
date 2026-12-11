@@ -3,7 +3,7 @@
 import { createEffect, createSignal, For, Show } from "solid-js"
 import type { KeyEvent, ScrollBoxRenderable } from "@opentui/core"
 import { clampSelection, firstSelectable, lastSelectable, moveSelection, type Selectable } from "./nav"
-import { BAR, SCROLLBAR, theme } from "./theme"
+import { MARKER, SCROLLBAR, theme } from "./theme"
 
 export type MenuItem = Selectable & {
   id: string
@@ -64,7 +64,7 @@ export function Menu(props: { state: MenuState }) {
             <Show when={!item.separator} fallback={<box height={1} />}>
               <box id={rowId(item)} flexDirection="row" height={1} paddingRight={1}
                 backgroundColor={isSelected() ? theme.selectedBg : undefined}>
-                <text fg={theme.accent} width={2} flexShrink={0}>{isSelected() ? BAR : " "}</text>
+                <text fg={theme.accent} width={2} flexShrink={0}><strong>{isSelected() ? MARKER : " "}</strong></text>
                 <text fg={labelColor()} wrapMode="none" truncate flexShrink={1}>
                   {isSelected() ? <strong>{item.label}</strong> : item.label}
                 </text>

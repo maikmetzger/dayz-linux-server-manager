@@ -12,7 +12,7 @@
 - `server-manager.sh --action KEY --instance NAME` opens a single screen of the classic TUI
 - New UI: native Mod Manager (load order, client/server type, add, remove with dependency check, sync and fix with streamed output, update check, scrolling for long lists)
 - `server-manager.sh --action mod-info|ce-link|ce-cleanup --mod ID` for the mod screens the new UI still borrows
-- New UI look: filled panels with an accent bar instead of frames, pixel logo on the start screen, sidebar with server info on wide terminals, dialogs on a dimmed screen, toasts for success messages
+- New UI look in an own DayZ style: olive and khaki surfaces with a blood red accent, title strips instead of frames, HUD header with a DAYZ badge, key chips at the bottom, stencil DAYZ logo on the start screen, server info next to the actions, dialogs on a dimmed screen, toasts for success messages
 
 ### Changed
 - `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container

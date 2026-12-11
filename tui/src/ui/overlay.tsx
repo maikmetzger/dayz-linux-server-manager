@@ -1,6 +1,6 @@
 // alert(), confirm() and prompt() for screens: open on top of the current
 // screen and resolve when the user answers; requests queue up. toast() shows a
-// note in the top right corner that goes away by itself and takes no keys.
+// note above the key bar, bottom right, that goes away by itself and takes no keys.
 import { createContext, createSignal, For, Match, onCleanup, Show, Switch, useContext, type JSX } from "solid-js"
 import { Confirm } from "./Confirm"
 import { Dialog, kindColor, type DialogKind } from "./Dialog"
@@ -65,13 +65,13 @@ export function OverlayProvider(props: { children: JSX.Element }) {
   return (
     <OverlayContext.Provider value={api}>
       {props.children}
-      <box position="absolute" top={1} right={2} width={TOAST_WIDTH} zIndex={90} flexDirection="column">
+      <box position="absolute" bottom={2} right={2} width={TOAST_WIDTH} zIndex={90} flexDirection="column">
         <For each={toasts()}>
           {(toast, index) => (
             <>
               {/* opaque gap, so the screen does not show through between two toasts */}
               <Show when={index() > 0}><box height={1} backgroundColor={theme.background} /></Show>
-              <Panel title={toast.title} accent={kindColor(toast.kind)} background={theme.element} gap={0}>
+              <Panel title={toast.title} accent={kindColor(toast.kind)} background={theme.element} paddingY={0} gap={0}>
                 <text fg={theme.dim} wrapMode="word">{toast.message}</text>
               </Panel>
             </>

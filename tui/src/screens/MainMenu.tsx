@@ -1,7 +1,6 @@
 // Main menu of one instance. Start, stop and restart run here without
 // blocking the screen; the other entries open the classic Bash screens.
-import { createMemo, createSignal, For, onMount, Show, type JSX } from "solid-js"
-import { useTerminalDimensions } from "@opentui/solid"
+import { createMemo, createSignal, For, onMount, Show } from "solid-js"
 import { isRunning, statusLabel, type ComposeAction } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import type { LegacyAction } from "../domain/legacy"
@@ -55,24 +54,11 @@ export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] 
 function InfoRow(props: { label: string; value: string; color?: string }) {
   return (
     <text wrapMode="none" truncate>
-      <span style={{ fg: theme.dim }}>{props.label.padEnd(9)}</span>
+      <span style={{ fg: theme.khaki }}>{props.label.toUpperCase().padEnd(9)}</span>
       <span style={{ fg: props.color ?? theme.text }}>{props.value}</span>
     </text>
   )
 }
-
-/** Sidebar section like OpenCode's: bold heading, rows below. */
-function Section(props: { title: string; children: JSX.Element }) {
-  return (
-    <box flexDirection="column" flexShrink={0}>
-      <text fg={theme.text}><strong>{props.title}</strong></text>
-      {props.children}
-    </box>
-  )
-}
-
-const SIDEBAR_WIDTH = 36
-const WIDE = 110 // columns from which the server info moves into a sidebar
 
 export function MainMenu(props: { instance: Instance; onBack: () => void; onOpenMods: () => void }) {
   const app = useApp()
@@ -125,51 +111,25 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
   })
 
   const mods = () => details()?.mods
-  const dims = useTerminalDimensions()
-  const wide = () => dims().width >= WIDE
   const network = () => `${inst.hostNetwork ? "host" : "bridge"} network`
   const modText = () => (mods() ? `${mods()!.enabled} enabled · ${mods()!.mods.length} listed` : "-")
-
-  const serverInfo = () => (
-    <>
-      <Section title="Server">
-        <text wrapMode="none" truncate>
-          <span style={{ fg: statusColor(label()) }}>{statusDot(label())} </span>
-          <span style={{ fg: theme.text }}>{label().toLowerCase()}</span>
-        </text>
-        <text fg={theme.dim} wrapMode="none" truncate>{status().text || "no container yet"}</text>
-        <text fg={theme.dim} wrapMode="none" truncate>{details()?.hostname ?? "-"}</text>
-      </Section>
-      <Section title="Network">
-        <text fg={theme.dim} wrapMode="none" truncate>{portsText(inst)}  {network()}</text>
-      </Section>
-      <Section title="Mods">
-        <text fg={theme.dim} wrapMode="none" truncate>{modText()}</text>
-        <Show when={mods()?.needsSync}><text fg={theme.warn}>● sync needed</text></Show>
-        <Show when={!mods()?.needsSync && mods()?.updateCount}>
-          {(count) => <text fg={theme.info}>● {count()} update{count() > 1 ? "s" : ""}</text>}
-        </Show>
-      </Section>
-    </>
-  )
 
   return (
     <box flexDirection="column" flexGrow={1}>
       <Header instance={inst.name} status={label()} needsSync={mods()?.needsSync}
         updateCount={mods()?.updateCount} busy={store.busyOf(inst)} />
-      <box flexDirection="row" flexGrow={1} paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} gap={2}>
-        <Panel accent={theme.accent} width={MENU_WIDTH} flexShrink={0} paddingY={1}>
+      <box flexDirection="row" flexGrow={1} padding={1} gap={1}>
+        <Panel title="Actions" width={MENU_WIDTH} flexShrink={0}>
           <Menu state={menu} />
         </Panel>
         <box flexDirection="column" flexGrow={1} gap={1}>
-          <Show when={!wide()}>
-            <Panel flexShrink={0} gap={0}>
-              <InfoRow label="Status" value={label().toLowerCase()} color={statusColor(label())} />
-              <InfoRow label="Name" value={details()?.hostname ?? "-"} />
-              <InfoRow label="Ports" value={`${portsText(inst)}  ${network()}`} />
-              <InfoRow label="Mods" value={modText()} color={mods()?.needsSync ? theme.warn : undefined} />
-            </Panel>
-          </Show>
+          <Panel title="Server" hint={inst.name} flexShrink={0} gap={0}>
+            <InfoRow label="Status" value={`${statusDot(label())} ${label()}`} color={statusColor(label())} />
+            <InfoRow label="Docker" value={status().text || "no container yet"} />
+            <InfoRow label="Name" value={details()?.hostname ?? "-"} />
+            <InfoRow label="Ports" value={`${portsText(inst)}  ${network()}`} />
+            <InfoRow label="Mods" value={modText()} color={mods()?.needsSync ? theme.warn : undefined} />
+          </Panel>
           <Panel title="Output" hint={store.busyOf(inst) ? `${store.busyOf(inst)}...` : ""} flexGrow={1} flexShrink={1}>
             <scrollbox scrollbarOptions={SCROLLBAR} stickyScroll stickyStart="bottom" flexGrow={1}>
               <Show when={store.logOf(inst).length > 0}
@@ -179,11 +139,6 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
             </scrollbox>
           </Panel>
         </box>
-        <Show when={wide()}>
-          <Panel width={SIDEBAR_WIDTH} flexShrink={0} gap={1}>
-            {serverInfo()}
-          </Panel>
-        </Show>
       </box>
       <KeyBar keys={[
         { key: "enter", label: "run" },

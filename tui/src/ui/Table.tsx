@@ -2,7 +2,7 @@
 // or flexible; the layout engine does the arithmetic, text is cut at the cell edge.
 import { createEffect, createUniqueId, For } from "solid-js"
 import type { ScrollBoxRenderable } from "@opentui/core"
-import { BAR, SCROLLBAR, theme } from "./theme"
+import { MARKER, SCROLLBAR, theme } from "./theme"
 
 export type Column = { title: string; width?: number; grow?: number }
 
@@ -50,7 +50,7 @@ export function Table(props: TableProps) {
             const isSelected = () => index() === props.selected
             return (
               <box id={prefix + index()} flexDirection="row" backgroundColor={isSelected() ? theme.selectedBg : undefined}>
-                <text fg={theme.accent} width={2} flexShrink={0}>{isSelected() ? BAR : " "}</text>
+                <text fg={theme.accent} width={2} flexShrink={0}><strong>{isSelected() ? MARKER : " "}</strong></text>
                 <For each={props.columns}>
                   {(column, c) => (
                     <CellBox column={column} cell={row[c()] ?? { text: "" }} selected={isSelected()} />

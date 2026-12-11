@@ -1,17 +1,17 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`menu, header and table snapshot 1`] = `
-"                                            
-      restart...   SYNC NEEDED   ● running  
-▎ Start server                              
+" DAYZ       restart...   SYNC NEEDED   ● RUN
+› Start server                              
                                             
   Mod Manager                 [SYNC NEEDED] 
   Disabled                                  
                                             
                                             
                                             
+                                            
   Name                            Status    
   alpha                           RUNNING   
-▎ a-very-long-in...me-that-is-cut STOPPED   
+› a-very-long-in...me-that-is-cut STOPPED   
 "
 `;

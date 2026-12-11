@@ -1,68 +1,36 @@
-// "dayz manager" in pixel letters for the start screen. Each text row holds
-// two pixel rows (half blocks), so only █ ▀ ▄ are drawn: block glyphs fill
-// their cell edge to edge in every terminal font.
+// "DAYZ" in heavy block capitals for the start screen, cut like a stencil (the
+// gaps in D and A), with "SERVER MANAGER" spaced out below in khaki.
+// Only full blocks: they fill their cell edge to edge in every terminal font.
 import { For } from "solid-js"
 import { theme } from "./theme"
 
-const PIXEL_ROWS = 8 // ascender 2, body 5, descender 1
-
-/** Glyphs, one string per pixel row, "#" is set. */
+/** One string per text row, "#" is a block. Strokes are two columns wide (cells are tall). */
 const FONT: Record<string, string[]> = {
-  d: ["...#", "...#", "####", "#..#", "#..#", "#..#", "####", "...."],
-  a: ["....", "....", "####", "...#", "####", "#..#", "####", "...."],
-  y: ["....", "....", "#..#", "#..#", "#..#", "####", "...#", "####"],
-  z: ["....", "....", "####", "...#", ".##.", "#...", "####", "...."],
-  m: [".....", ".....", "#####", "#.#.#", "#.#.#", "#.#.#", "#.#.#", "....."],
-  n: ["....", "....", "####", "#..#", "#..#", "#..#", "#..#", "...."],
-  g: ["....", "....", "####", "#..#", "#..#", "####", "...#", "####"],
-  e: ["....", "....", "####", "#..#", "####", "#...", "####", "...."],
-  r: ["....", "....", "####", "#...", "#...", "#...", "#...", "...."],
+  D: ["###### ", "##   ##", "##   ##", "##   ##", "## ### "],
+  A: [" ##### ", "##   ##", "## ####", "##   ##", "##   ##"],
+  Y: ["##   ##", "##   ##", " ## ## ", "  ###  ", "  ###  "],
+  Z: ["#######", "    ## ", "  ###  ", " ##    ", "#######"],
 }
 
-const LETTER_GAP = 1
-const WORD_GAP = 2
+const LETTER_GAP = 2
 
-/** Text rows of one word: pixel rows paired into half block characters. */
-export function pixelWord(word: string): string[] {
-  const pixels = Array.from({ length: PIXEL_ROWS }, (_, row) =>
-    [...word].map((ch) => FONT[ch]?.[row] ?? "").join(".".repeat(LETTER_GAP)))
-  const lines: string[] = []
-  for (let row = 0; row < PIXEL_ROWS; row += 2) {
-    const top = pixels[row]!
-    const bottom = pixels[row + 1]!
-    lines.push([...top].map((t, i) => {
-      const b = bottom[i] === "#"
-      if (t === "#") return b ? "█" : "▀"
-      return b ? "▄" : " "
-    }).join(""))
-  }
-  return lines
+export function blockWord(word: string): string[] {
+  const rows = FONT[word[0]!]!.length
+  return Array.from({ length: rows }, (_, row) =>
+    [...word].map((ch) => FONT[ch]?.[row] ?? "").join(" ".repeat(LETTER_GAP)).replace(/#/g, "█"))
 }
 
-const WORDS: { text: string; color: string }[] = [
-  { text: "dayz", color: theme.accent },
-  { text: "manager", color: theme.dim },
-]
+const LINES = blockWord("DAYZ")
+const SUBTITLE = [..."SERVER MANAGER"].join(" ")
 
-const RENDERED = WORDS.map((w) => ({ ...w, lines: pixelWord(w.text) }))
-
-export const LOGO_WIDTH = RENDERED.reduce((sum, w) => sum + w.lines[0]!.length, 0) + WORD_GAP * (WORDS.length - 1)
-export const LOGO_HEIGHT = PIXEL_ROWS / 2
+export const LOGO_WIDTH = LINES[0]!.length
+export const LOGO_HEIGHT = LINES.length + 2 // plus gap and subtitle
 
 export function Logo() {
   return (
     <box flexDirection="column" alignItems="center" flexShrink={0}>
-      <For each={RENDERED[0]!.lines}>
-        {(_, row) => (
-          <text wrapMode="none">
-            <For each={RENDERED}>
-              {(word, i) => (
-                <span style={{ fg: word.color }}>{(i() > 0 ? " ".repeat(WORD_GAP) : "") + word.lines[row()]}</span>
-              )}
-            </For>
-          </text>
-        )}
-      </For>
+      <For each={LINES}>{(line) => <text fg={theme.accent} wrapMode="none">{line}</text>}</For>
+      <text fg={theme.khaki} wrapMode="none" marginTop={1}><strong>{SUBTITLE}</strong></text>
     </box>
   )
 }

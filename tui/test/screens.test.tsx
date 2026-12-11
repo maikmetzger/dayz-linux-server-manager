@@ -97,7 +97,7 @@ test("failed compose opens an error dialog with the output", async () => {
   await t.mockInput.pressArrow("down") // Stop server (alpha runs)
   await t.mockInput.pressEnter()
   const text = await frame(t)
-  expect(text).toContain("stop failed")
+  expect(text).toContain("STOP FAILED")
   expect(text).toContain("port is already allocated")
 })
 
@@ -122,7 +122,7 @@ test("i opens the installer, Esc goes back, q quits", async () => {
   expect(await frame(t)).toContain("Start server")
   await t.mockInput.pressEscape()
   await tick(80)
-  expect(await frame(t)).toContain("Instances")
+  expect(await frame(t)).toContain("INSTANCES")
   await t.mockInput.pressKey("q")
   expect(app.quits).toBe(1)
 })

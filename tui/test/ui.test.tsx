@@ -33,14 +33,17 @@ test("dialog wraps long text inside its panel (Bash TUI overflowed here)", async
   const words = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running on this machine?"
   const t = await show(() => <Dialog title="Error" message={words} kind="error" onClose={() => {}} />, 50, 16)
   const text = await frame(t)
-  const inside = text.split("\n").filter((line) => line.includes("▎"))
-  const left = inside[0]!.indexOf("▎")
-  const panelWidth = Math.floor(50 * 0.9) // Overlay: 90% of the terminal
+  const lines = text.split("\n")
+  const strip = lines.findIndex((line) => line.includes("ERROR") && line.includes("ESC"))
+  const left = lines[strip]!.indexOf("ERROR") - 1 // strip padding
+  const right = lines[strip]!.indexOf("ESC") + "ESC".length + 1
+  expect(right - left).toBeLessThanOrEqual(Math.floor(50 * 0.9)) // Overlay: 90% of the terminal
+  const inside = lines.slice(strip + 1).filter((line) => line.trim() && !line.includes("ENTER"))
   for (const line of inside) {
-    expect(line.indexOf("▎")).toBe(left)
-    expect(line.trimEnd().length).toBeLessThanOrEqual(left + panelWidth)
+    expect(line.length - line.trimStart().length).toBeGreaterThan(left)
+    expect(line.trimEnd().length).toBeLessThan(right)
   }
-  const flat = inside.map((l) => l.replace(/▎/g, " ")).join(" ").replace(/\s+/g, " ")
+  const flat = inside.join(" ").replace(/\s+/g, " ")
   expect(flat).toContain("Is the docker daemon running on this machine?")
 })
 

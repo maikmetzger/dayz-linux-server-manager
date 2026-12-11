@@ -252,7 +252,7 @@ test("q with a pending sync asks first", async () => {
   await t.mockInput.pressKey("q")
   expect(await frame(t)).toContain("Sync is pending! Leave without syncing?")
   await t.mockInput.pressKey("n")
-  expect(await frame(t)).toContain("Mod Manager")
+  expect(await frame(t)).toContain("MOD MANAGER")
   await t.mockInput.pressKey("q")
   await t.mockInput.pressKey("y")
   const text = await frame(t)
@@ -277,5 +277,5 @@ test("a long list scrolls and keeps the selected mod in view", async () => {
   const text = await frame(t)
   expect(text).toContain(ids[39])
   expect(text).not.toContain(ids[0])
-  expect(text).toContain("enter type") // key bar still on screen
+  expect(text).toMatch(/ENTER\s+type/) // key bar still on screen
 })

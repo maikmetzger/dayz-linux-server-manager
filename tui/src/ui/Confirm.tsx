@@ -24,7 +24,7 @@ export function Confirm(props: ConfirmProps) {
   })
   const button = (label: string, active: boolean) => (
     <box paddingLeft={2} paddingRight={2} backgroundColor={active ? theme.accent : theme.element}>
-      <text fg={active ? theme.background : theme.dim}>{active ? <strong>{label}</strong> : label}</text>
+      <text fg={active ? theme.selectedFg : theme.dim}>{active ? <strong>{label.toUpperCase()}</strong> : label.toUpperCase()}</text>
     </box>
   )
   return (

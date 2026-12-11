@@ -1,5 +1,5 @@
-// Dialogs float on a dimmed screen: a panel with a colored bar instead of a
-// frame, title on top, key hints at the bottom. Text wraps by word.
+// Dialogs float on a dimmed screen: a panel whose title strip carries the
+// kind color (khaki info, green success, red error). Text wraps by word.
 import type { JSX } from "solid-js"
 import { useKeys } from "./keys"
 import { KeyBar, type KeyHint } from "./KeyBar"
@@ -11,7 +11,7 @@ export type DialogKind = "info" | "success" | "error"
 const DIALOG_MAX_WIDTH = 64 // columns; narrower terminals get 90% of the width
 
 export function kindColor(kind: DialogKind): string {
-  return kind === "error" ? theme.error : kind === "success" ? theme.ok : theme.accent
+  return kind === "error" ? theme.error : kind === "success" ? theme.ok : theme.khaki
 }
 
 /** Frame shared by Dialog, Confirm and Prompt. */
@@ -20,8 +20,7 @@ export function Overlay(props: { title: string; kind?: DialogKind; keys: KeyHint
   return (
     <box position="absolute" top={0} left={0} width="100%" height="100%" zIndex={100}
       justifyContent="center" alignItems="center" backgroundColor={theme.backdrop}>
-      <Panel title={props.title} titleColor={props.kind === "error" ? theme.error : theme.text} hint="esc"
-        accent={color()} width="90%" maxWidth={DIALOG_MAX_WIDTH}>
+      <Panel title={props.title} hint="ESC" stripColor={color()} width="90%" maxWidth={DIALOG_MAX_WIDTH}>
         {props.children}
         <KeyBar keys={props.keys} inset />
       </Panel>

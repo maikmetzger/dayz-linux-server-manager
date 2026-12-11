@@ -1,20 +1,18 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`mod manager snapshot 1`] = `
-"                                                                                                              
-  DayZ  /  alpha  /  Mod Manager                                                                   ● running  
+" DAYZ   ALPHA  ›  MOD MANAGER                                                                       ● RUNNING 
                                                                                                               
-  ▎                                                                                                           
-  ▎ Mods                                                                              3 enabled · 4 listed    
-  ▎                                                                                                           
-  ▎     Type    Mod name                                     ID         Workshop         Synced               
-  ▎ ▎ ● client  Community Framework                          1559212036 2025-03-01 10:00 2025-03-01 10:05     
-  ▎   ● client  VPPAdminTools                                1708571078 2025-04-12 18:30 2025-02-01 09:00     
-  ▎   ○ off     Community Online Tools                       1564026768 -                MISSING FILE         
-  ▎   ● both    DayZ-Expansion-Book                          2116157322 2025-01-20 08:00 MISSING LINK         
-  ▎                                                                                                           
+  ■ MODS                                                                                3 enabled · 4 listed  
                                                                                                               
-    Client  ·  1559212036                                                                                     
+       Type    Mod name                                       ID         Workshop         Synced              
+   › ● client  Community Framework                            1559212036 2025-03-01 10:00 2025-03-01 10:05    
+     ● client  VPPAdminTools                                  1708571078 2025-04-12 18:30 2025-02-01 09:00    
+     ○ off     Community Online Tools                         1564026768 -                MISSING FILE        
+     ● both    DayZ-Expansion-Book                            2116157322 2025-01-20 08:00 MISSING LINK        
+                                                                                                              
+                                                                                                              
+   Client  ·  1559212036                                                                                      
                                                                                                               
                                                                                                               
                                                                                                               
@@ -25,7 +23,9 @@ exports[`mod manager snapshot 1`] = `
                                                                                                               
                                                                                                               
                                                                                                               
-  enter type   u/d move   a add   r remove   s sync   f fix   space info   q back                             
                                                                                                               
+                                                                                                              
+                                                                                                              
+  ENTER  type   U/D  move   A  add   R  remove   S  sync   F  fix   SPACE  info   Q  back                     
 "
 `;

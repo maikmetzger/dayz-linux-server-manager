@@ -222,8 +222,8 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
   return (
     <box flexDirection="column" flexGrow={1}>
       <Header title="Mod Manager" instance={inst.name} status={status()} needsSync={state().dirty} busy={busy() || undefined} />
-      <box flexDirection="column" flexGrow={1} paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} gap={1}>
-        <Panel title="Mods" hint={`${enabledCount()} enabled · ${rows().length} listed`} accent={theme.accent} flexShrink={1}>
+      <box flexDirection="column" flexGrow={1} padding={1} gap={1}>
+        <Panel title="Mods" hint={`${enabledCount()} enabled · ${rows().length} listed`} flexShrink={1}>
           <Table columns={COLUMNS} rows={rows().map(modCells)} selected={rows().length ? selected() : undefined} shrink
             emptyText={loading() ? "Loading..." : "No mods. Press a to add one."} />
         </Panel>
