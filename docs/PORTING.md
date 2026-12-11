@@ -1,6 +1,6 @@
 # Porting Plan: OpenTUI Manager in Docker
 
-Status: **planned**, nothing ported yet. The Bash TUI (`server-manager.sh`) is still the app.
+Status: **phase 1 done** (Bash TUI runs in the manager container, instances in a volume). The UI port has not started.
 
 ## 1. Goal
 
@@ -182,23 +182,50 @@ Own components wrap OpenTUI so that API changes before OpenTUI 1.0 only touch th
 
 ## 6. Phases
 
-### Phase 1: Foundation (no new UI yet)
+### Phase 1: Foundation (no new UI yet): done
 
 Important: once data lives in volumes, the Bash TUI on the host can no longer read it
 (volumes are under `/var/lib/docker/volumes`, root only). So the **existing Bash TUI moves
 unchanged into the manager container first**. The image already has Bash, Python and the
 docker CLI.
 
-- [ ] Server image contains `run.sh` and `lib/` (no more host bind mounts for code)
-- [ ] Compose template uses volume `dayz` + `subpath` for `serverfiles`, `config`, `profile`, `state`, `backups`
-- [ ] Manager image (`tui/Dockerfile`): Bun, Python 3, docker CLI + Compose plugin, Bash TUI
-- [ ] Launcher script that runs the manager container (Linux)
-- [ ] `SEARCH_ROOT` points to `/servers` inside the manager
-- [ ] Migration: detect old instances in `~/servers`, stop them, copy into the volume
-      (`cp -a`), rewrite compose files, rename the old folder to `~/servers.backup-<date>`,
-      start only after confirmation
-- [ ] Export/import command as escape hatch for direct file access (SFTP users)
-- [ ] Regression test for the empty config trap (compose must not use relative bind mounts)
+- [x] Server image contains `run.sh` and `lib/` (`docker/server/Dockerfile`, no more host bind mounts for code)
+- [x] Compose template uses volume `dayz-servers` + `subpath` for `serverfiles`, `config`, `profile`, `state`, `backups` (`lib/instance_files.sh`)
+- [x] Manager image (`docker/manager/Dockerfile`): Python 3, docker CLI with compose and buildx, curl, nano, Bash TUI. Bun follows in phase 2.
+- [x] Launcher script `dayz-manager` (Linux): builds images when their source hash changed, creates the volume, runs the manager
+- [x] Instances are found in `/servers` inside the manager (`servers_root` in `lib/stack.sh`)
+- [x] Migration (`lib/migrate.sh`): detect old instances in `~/servers`, stop them, copy into the volume
+      (`cp -a`), compare file count and size, write the volume compose file and marker, offer to start
+      what was running
+- [x] Export/import commands as escape hatch for direct file access (SFTP users)
+- [x] Regression test for the empty config trap (`tests/test_compose_template.py`)
+
+Changes against the original plan:
+
+- The old folder is **not renamed**. Its marker becomes `.dayz-instance.migrated` and a
+  `MIGRATED.txt` explains what happened. The data stays untouched as backup and the old host
+  TUI no longer lists it.
+- The images live in `docker/server` and `docker/manager` instead of `tui/`; `tui/` is for the
+  OpenTUI app in phase 2.
+- The server image is built locally with the owner's UID/GID as build arguments, like before.
+  A shared image on `ghcr.io` (phase 4) needs the UID handled at run time instead.
+- `install-dayz-docker.sh` on the host only installs Docker and hands over to
+  `dayz-manager install`. UFW rules are opened on the host with `dayz-manager ufw NAME`.
+- Workshop cache and rules moved to `/servers/.manager/` so they survive the `--rm` container.
+
+Found and fixed on the way: the ban expiry daemon in the server container failed with
+`ModuleNotFoundError: rowfmt`, because only four of the five helper files were copied
+(`tests/test_server_image_files.py`).
+
+Verified end to end in a Linux sandbox (Docker 29.9, Compose 5.7) as a non root user with
+UID 30033: old instance running on the host, `./server-manager.sh` forwards to the launcher,
+migration with restart, Mod Manager and config editor on the volume (edit visible in the
+server), new instance through `./install-dayz-docker.sh` CLI (bridge ports published),
+export/import (import refused while running), delete from the installer menu.
+Not verified here: the real DayZ server image (steamcmd and Debian mirrors are not reachable
+from the sandbox, a stand in image was used) and the `apt-get` line of the manager image.
+The sandbox also refuses `nofile` 100000 (same value as before), so the test used a lower
+limit through a compose override.
 
 Done when: existing instances run as before, managed by the Bash TUI inside the manager container.
 

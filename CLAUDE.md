@@ -6,16 +6,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 DayZ Docker Hub - A bash-based TUI for managing DayZ servers on Linux via Docker. Pure bash + stdlib Python (no external dependencies like dialog/whiptail/jq).
 
+The host only needs Docker. The TUI runs in a manager container (`docker/manager`) that controls the server containers (`docker/server`) through the Docker socket. All instances live in one Docker volume. A port of the UI to OpenTUI is planned: see `docs/PORTING.md`.
+
 ## Commands
 
 ```bash
-# Run the TUI server manager
-./server-manager.sh
+# Start the manager (builds images, offers migration, runs the TUI in its container)
+./dayz-manager                 # ./server-manager.sh on the host does the same
+./dayz-manager help            # install, migrate, export, import, ufw, build, shell
 
-# RCON console for a specific instance
-./rcon.sh ~/servers/dayz-server1
+# Old host mode (instances not migrated yet)
+DAYZ_HOST_MODE=1 bash server-manager.sh
 
-# Installation wizard
+# Installation wizard (installs Docker on the host, then runs inside the manager)
 ./install-dayz-docker.sh
 
 # Run tests
@@ -30,10 +33,12 @@ python3 -m py_compile lib/*.py
 ## Architecture
 
 ### Entry Points
-- `server-manager.sh` - Main TUI menu (instance selector, mod manager, config editor)
-- `run.sh` - Container initialization (mod sync, server startup)
+- `dayz-manager` - Host launcher: builds images, creates the volume, migration, export/import, runs the manager container
+- `docker/manager/entrypoint.sh` - Commands inside the manager container (tui, install, migrate, export, import, ports)
+- `server-manager.sh` - Main TUI menu (instance selector, mod manager, config editor); on the host it forwards to `dayz-manager`
+- `run.sh` - Server container script (mod sync, server startup), baked into the server image
 - `rcon.sh` - BattlEye RCON wrapper
-- `install-dayz-docker.sh` - First-run setup wizard
+- `install-dayz-docker.sh` - Setup wizard: Docker on the host, instance creation inside the manager
 
 ### Library Structure (lib/)
 Libraries are sourced at startup via a loop. Each has double-source guards.
@@ -56,6 +61,10 @@ Libraries are sourced at startup via a loop. Each has double-source guards.
 - `config.sh` + `config_parser.py` - Server config editor (CFG/JSON/XML)
 - `rowfmt.py` - Row output for bash readers (0x1F separated: bash `read` collapses empty tab fields)
 - `instance.sh` + `docker.sh` - Instance discovery, Docker commands
+- `stack.sh` - Volume, image names and builds (source hash label), `servers_root`, `manager_data_dir`
+- `instance_files.sh` - Compose file and marker of an instance (volume subpaths, never relative bind mounts)
+- `migrate.sh` - Old `~/servers` folders into the volume (runs as root in the manager)
+- `transfer.sh` - Export/import of instance files (runs as root in the manager)
 
 ### Layer Dependencies
 ```
@@ -64,19 +73,25 @@ Integration (workshop, docker, steamcmd) never calls UI
 ```
 
 ### Data Locations
-- `data/workshop_cache_v3.json` - Steam mod metadata cache
-- `data/workshop_rules.json` - Core mod list, framework priorities, incompatibilities
-- `data/state/players/bans.json` - Active bans with expiry timestamps
-- `data/state/ce_merge_tracking/*.json` - Merge history for CE files
+- `data/workshop_rules.json` - Shipped core mod list, framework priorities, incompatibilities (seed)
+- `$(manager_data_dir)/workshop_rules.json`, `workshop_cache_v3.json` - Working copies: `/servers/.manager/` in the volume, `data/` in host mode
+- `<instance>/data/state/players/bans.json` - Active bans with expiry timestamps
+- `<instance>/data/state/ce_merge_tracking/*.json` - Merge history for CE files
 
-### Instance Directory (inside Docker)
+### Instance Directory
+Volume `dayz-servers`, mounted at `/servers` in the manager. Each `data/<dir>` is mounted
+into the server at `/dayz/<dir>` as a volume subpath (`lib/instance_files.sh`).
 ```
-~/servers/dayz-server1/
-├── data/
-│   ├── config/           # serverDZ.cfg, mods.txt
-│   ├── profile/          # Server profiles
-│   ├── serverfiles/      # Game files, mpmissions/, steamapps/workshop/
-│   └── state/            # Runtime state (bans, tracking)
+/servers/server1/
+├── .dayz-instance        # marker (LAYOUT=volume)
+├── .env                  # PUID/PGID, ports, flags (no secrets)
+├── docker-compose.yml    # generated, never relative bind mounts
+└── data/
+    ├── config/           # serverDZ.cfg, mods.txt, .steam.env
+    ├── profile/          # Server profiles
+    ├── serverfiles/      # Game files, mpmissions/, steamapps/workshop/
+    ├── state/            # Runtime state (bans, tracking)
+    └── backups/
 ```
 
 ## Code Conventions

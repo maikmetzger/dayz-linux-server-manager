@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# =============================================================================
+# DayZ Manager - host launcher
+# =============================================================================
+# The host only needs Docker. This script builds the images from this
+# checkout when they are missing or outdated, creates the instance volume and
+# runs the manager container, which controls the server containers through
+# the Docker socket.
+# =============================================================================
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+for lib in colors utils docker instance stack instance_files; do
+    source "${SCRIPT_DIR}/lib/${lib}.sh"
+done
+
+init_user_identity
+PUID="$(id -u "${INVOKING_USER}")"
+PGID="$(id -g "${INVOKING_USER}")"
+# Where the old layout kept its instances (one folder per instance)
+LEGACY_ROOT="${DAYZ_LEGACY_ROOT:-${INVOKING_HOME}/servers}"
+
+usage() {
+    cat <<'EOF'
+DayZ Manager
+
+USAGE:
+  ./dayz-manager                       Open the server manager (TUI)
+  ./dayz-manager install [OPTIONS]     Create an instance (see: install --help)
+  ./dayz-manager migrate               Move old ~/servers instances into the volume
+  ./dayz-manager export NAME DIR [--all]
+                                       Copy instance files to DIR (settings, profile,
+                                       state, missions; --all adds the game files)
+  ./dayz-manager import NAME DIR       Copy DIR into the instance (server stopped)
+  ./dayz-manager ufw NAME              Open the instance's UDP ports in UFW
+  ./dayz-manager build                 Rebuild the manager and server images
+  ./dayz-manager shell                 Shell in the manager container
+  ./dayz-manager help                  This help
+
+ENVIRONMENT:
+  DAYZ_VOLUME        volume with all instances      (default: dayz-servers)
+  DAYZ_LEGACY_ROOT   old instance folder to migrate  (default: ~/servers)
+EOF
+}
+
+# -----------------------------------------------------------------------------
+# Running the manager container
+# -----------------------------------------------------------------------------
+
+docker_socket_path() {
+    local host="${DOCKER_HOST:-unix:///var/run/docker.sock}"
+    [[ "${host}" == unix://* ]] || die "Only a local Docker socket is supported (DOCKER_HOST=${host})."
+    echo "${host#unix://}"
+}
+
+# Arguments shared by every manager run, into the caller's 'args' array.
+# TTY=1 attaches a terminal (interactive commands only: a TTY adds \r to output).
+# Uses: args
+manager_base_args() {
+    local tty="$1" sock
+    sock="$(docker_socket_path)"
+    args=(run --rm -i)
+    [[ "${tty}" == "1" && -t 0 && -t 1 ]] && args+=(-t)
+    args+=(-v "${sock}:/var/run/docker.sock"
+        -v "${DAYZ_VOLUME}:${DAYZ_SERVERS_MOUNT}"
+        -e "TERM=${TERM:-xterm-256color}"
+        -e "PUID=${PUID}" -e "PGID=${PGID}"
+        -e "DAYZ_USER=${INVOKING_USER}"
+        -e "DAYZ_VOLUME=${DAYZ_VOLUME}"
+        -e "DAYZ_SERVER_IMAGE=${DAYZ_SERVER_IMAGE}")
+}
+
+# Run a manager command as the host user (files it writes belong to them)
+# Usage: run_manager TTY(0|1) COMMAND [ARGS...]
+run_manager() {
+    local tty="$1"; shift
+    local -a args=()
+    manager_base_args "${tty}"
+    args+=(--user "${PUID}:${PGID}" --group-add "$(stat -c %g "$(docker_socket_path)")")
+    "${DOCKER_ARR[@]}" "${args[@]}" "${DAYZ_MANAGER_IMAGE}" "$@"
+}
+
+# Run a manager command as root with one extra host folder mounted
+# Usage: run_manager_root HOST_DIR CONTAINER_DIR COMMAND [ARGS...]
+run_manager_root() {
+    local host_dir="$1" container_dir="$2"; shift 2
+    local -a args=()
+    manager_base_args 1
+    args+=(--user 0 -v "${host_dir}:${container_dir}" -e "LEGACY_HOST_ROOT=${host_dir}")
+    "${DOCKER_ARR[@]}" "${args[@]}" "${DAYZ_MANAGER_IMAGE}" "$@"
+}
+
+# Images and volume ready? FORCE=1 rebuilds the images.
+prepare() {
+    local force="${1:-0}"
+    require_docker
+    ensure_manager_image "${force}" || die "Could not build the manager image."
+    ensure_servers_volume "${PUID}" "${PGID}" || die "Could not create volume ${DAYZ_VOLUME}."
+    ensure_server_image "${PUID}" "${PGID}" "${force}" \
+        || warn "Could not build the server image; servers cannot start until it builds."
+}
+
+# -----------------------------------------------------------------------------
+# Migration of the old folder layout
+# -----------------------------------------------------------------------------
+
+# Old layout markers in LEGACY_ROOT (host side check, read only)
+legacy_markers() {
+    local marker
+    while IFS= read -r marker; do
+        [[ "$(marker_get "${marker}" LAYOUT)" == "volume" ]] || echo "${marker}"
+    done < <(discover_instances_under "${LEGACY_ROOT}")
+}
+
+# Ask once per start when old instances are still waiting
+offer_migration() {
+    local -a markers=()
+    mapfile -t markers < <(legacy_markers)
+    [[ ${#markers[@]} -gt 0 ]] || return 0
+    step "Found ${#markers[@]} instance(s) in the old layout under ${LEGACY_ROOT}"
+    local m
+    for m in "${markers[@]}"; do info "$(dirname "${m}")"; done
+    info "They need to move into the Docker volume '${DAYZ_VOLUME}' to show up."
+    info "Running servers are stopped for the copy. The old folders stay as backup."
+    local ans=""
+    read -r -p "Migrate now? [Y/n]: " ans || true
+    if [[ "${ans:-y}" =~ ^[Yy] ]]; then
+        cmd_migrate
+    else
+        info "Skipped. Run './dayz-manager migrate' later, or use the old host mode:"
+        info "DAYZ_HOST_MODE=1 bash server-manager.sh"
+    fi
+}
+
+# -----------------------------------------------------------------------------
+# Commands
+# -----------------------------------------------------------------------------
+
+cmd_start() {
+    prepare
+    offer_migration
+    run_manager 1 tui
+}
+
+cmd_install() { prepare; run_manager 1 install "$@"; }
+
+cmd_migrate() {
+    [[ -d "${LEGACY_ROOT}" ]] || die "No folder ${LEGACY_ROOT} to migrate from."
+    run_manager_root "${LEGACY_ROOT}" /legacy migrate
+}
+
+cmd_export() {
+    local name="${1:-}" dest="${2:-}" mode="${3:-}"
+    [[ -n "${name}" && -n "${dest}" ]] || die "Usage: dayz-manager export NAME DIR [--all]"
+    mkdir -p "${dest}"
+    [[ -z "$(ls -A "${dest}")" ]] || die "${dest} is not empty."
+    dest="$(cd "${dest}" && pwd)"
+    run_manager_root "${dest}" /transfer export "${name}" ${mode:+"${mode}"}
+    info "Files are in ${dest}"
+}
+
+cmd_import() {
+    local name="${1:-}" src="${2:-}"
+    [[ -n "${name}" && -d "${src}" ]] || die "Usage: dayz-manager import NAME DIR"
+    src="$(cd "${src}" && pwd)"
+    run_manager_root "${src}" /transfer import "${name}"
+}
+
+cmd_ufw() {
+    local name="${1:-}" ports port query
+    [[ -n "${name}" ]] || die "Usage: dayz-manager ufw NAME"
+    is_cmd ufw || die "ufw is not installed on this host."
+    ports="$(run_manager 0 ports "${name}")" || exit 1
+    read -r port query <<< "${ports}"
+    local -a rules=("${port}:$((port + DAYZ_PORT_RANGE_EXTRA))/udp" "${query}/udp")
+    local sudo=""
+    [[ "${EUID}" -eq 0 ]] || sudo="sudo"
+    local rule
+    for rule in "${rules[@]}"; do
+        run_arr ${sudo} ufw allow "${rule}" comment "DayZ ${name}"
+    done
+}
+
+main() {
+    local cmd="${1:-start}"
+    [[ $# -gt 0 ]] && shift
+    case "${cmd}" in
+        start)          cmd_start ;;
+        install)        cmd_install "$@" ;;
+        migrate)        prepare; cmd_migrate ;;
+        export)         prepare; cmd_export "$@" ;;
+        import)         prepare; cmd_import "$@" ;;
+        ufw)            prepare; cmd_ufw "$@" ;;
+        build)          prepare 1 ;;
+        shell)          prepare; run_manager 1 shell ;;
+        help|-h|--help) usage ;;
+        *)              usage; exit 1 ;;
+    esac
+}
+
+main "$@"

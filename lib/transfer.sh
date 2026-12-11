@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# =============================================================================
+# DayZ Server Scripts - Export/Import of instance files
+# =============================================================================
+# Runs inside the manager container as root, with a host folder mounted at
+# /transfer. Gives direct file access now that instances live in a volume
+# (for example to edit configs with an editor or SFTP on the host).
+#   export NAME [--all]   instance files -> /transfer (owned by PUID:PGID)
+#   import NAME           /transfer -> instance (server must be stopped)
+# Requires: lib/utils.sh, lib/docker.sh, lib/stack.sh
+# =============================================================================
+
+# Prevent double-sourcing
+[[ -n "${_DAYZ_TRANSFER_LOADED:-}" ]] && return 0
+_DAYZ_TRANSFER_LOADED=1
+
+TRANSFER_DIR="/transfer"
+
+# What a default export contains: settings, profile, state and the mission
+# folder. Game files and workshop downloads (tens of GB) only with --all.
+TRANSFER_DEFAULT_PATHS=(
+    .env
+    .dayz-instance
+    docker-compose.yml
+    data/config
+    data/profile
+    data/state
+    data/serverfiles/mpmissions
+)
+
+# Instance folder of NAME, dies when it does not exist
+transfer_instance_dir() {
+    local name="$1"
+    is_valid_instance_name "${name}" || die "Invalid instance name: ${name}"
+    local dir
+    dir="$(servers_root)/${name}"
+    [[ -f "${dir}/.dayz-instance" ]] || die "No instance '${name}' in the volume."
+    echo "${dir}"
+}
+
+# Usage: transfer_export NAME [--all]
+transfer_export() {
+    local name="${1:-}" mode="${2:-}"
+    local src
+    src="$(transfer_instance_dir "${name}")"
+    if [[ "${mode}" == "--all" ]]; then
+        cp -a "${src}/." "${TRANSFER_DIR}/" || die "Export failed."
+    else
+        local rel
+        for rel in "${TRANSFER_DEFAULT_PATHS[@]}"; do
+            [[ -e "${src}/${rel}" ]] || continue
+            mkdir -p "${TRANSFER_DIR}/$(dirname "${rel}")"
+            cp -a "${src}/${rel}" "${TRANSFER_DIR}/${rel}" || die "Export of ${rel} failed."
+        done
+    fi
+    chown -R "${PUID:-1000}:${PGID:-1000}" "${TRANSFER_DIR}"
+    ok "Exported '${name}'."
+}
+
+# Usage: transfer_import NAME
+transfer_import() {
+    local name="${1:-}"
+    local dst
+    dst="$(transfer_instance_dir "${name}")"
+    detect_docker || die "Docker is not reachable from the manager container."
+    [[ "$(get_container_status "dayz-${name}")" != "RUNNING" ]] \
+        || die "Stop '${name}' first; the server overwrites its files while running."
+    local owner
+    owner="$(stat -c '%u:%g' "${dst}")"
+    cp -a --no-preserve=ownership "${TRANSFER_DIR}/." "${dst}/" || die "Import failed."
+    # Only the imported entries get the instance owner (not the whole tree)
+    (cd "${TRANSFER_DIR}" && find . -mindepth 1 -print0) \
+        | (cd "${dst}" && xargs -0 -r chown -h "${owner}")
+    ok "Imported into '${name}'."
+}

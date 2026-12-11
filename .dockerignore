@@ -1,0 +1,9 @@
+# Build context is the repository root (docker/manager, docker/server)
+.git
+.claude
+.auto-claude
+tests
+**/__pycache__
+**/*.pyc
+data/workshop_cache*.json
+debug_crash*.json

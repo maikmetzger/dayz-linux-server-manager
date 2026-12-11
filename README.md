@@ -44,7 +44,7 @@ Comprehensive player and server administration from one place.
 #### Ban System
 - **Ban List Table**: View all bans with Name, Reason, Duration, Banned At, Expires, and GUID columns.
 - **Timed Bans**: Set ban duration in minutes (or permanent).
-- **Auto-Expiry**: Expired bans are automatically removed via systemd timer (checks every minute).
+- **Auto-Expiry**: Expired bans are removed automatically by a daemon inside the server container (checks every minute).
 - **Quick Unban**: Press [U] to unban a player directly from the list.
 
 #### Admin Passwords & IDs
@@ -81,7 +81,7 @@ Run multiple isolated servers on the same machine.
 ## Getting Started
 
 ### 1. Installation
-Clone the scripts and run the installer. It will walk you through setting up your first instance.
+Clone the scripts and run the installer. It installs Docker if needed and then walks you through setting up your first instance.
 ```bash
 git clone https://github.com/maikmetzger/dayz-linux-server-scripts.git
 cd dayz-linux-server-scripts
@@ -89,10 +89,21 @@ cd dayz-linux-server-scripts
 ```
 
 ### 2. Management
-Launch the TUI to manage your servers:
+Launch the manager:
 ```bash
-./server-manager.sh
+./dayz-manager
 ```
+The manager itself runs in a Docker container and controls the server containers through the Docker socket. The first start builds the images from this checkout (later starts only rebuild after a `git pull` changed something). `./server-manager.sh` still works and opens the same thing.
+
+All instances live in one Docker volume (`dayz-servers`), one folder per instance. To edit files directly on the host, export them and import them back:
+```bash
+./dayz-manager export server1 ~/server1-files    # settings, profile, state, missions (--all adds the game files)
+./dayz-manager import server1 ~/server1-files    # server must be stopped
+```
+Other commands: `./dayz-manager help`.
+
+### Upgrading from the folder layout
+Older versions kept each instance in a folder under `~/servers`. On the first start `./dayz-manager` finds them and offers to move them into the volume (or run `./dayz-manager migrate`). Running servers are stopped for the copy and can be started again right after. The copy needs as much free disk space as the old instances use. The old folders are not deleted: they stay as a backup with a `MIGRATED.txt` note.
 
 ---
 
@@ -123,7 +134,7 @@ Launch the TUI to manage your servers:
 - **Fix [F]** is for when you just need to refresh keys or fix casing after manually moving files. It skips the Steam check and finishes almost instantly.
 
 ### Networking
-The installer sets up UFW firewall rules automatically:
+On the host, open the UDP ports of an instance with `./dayz-manager ufw <name>`:
 - `2302 UDP` range (Game traffic)
 - `27016 UDP` (Steam query)
 - `RCON Port` (GamePort + 3)

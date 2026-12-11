@@ -13,9 +13,15 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 # =============================================================================
 # Load Libraries
 # =============================================================================
-for lib in colors tui menu dialogs utils docker instance mods config mod_config types workshop server_control; do
+for lib in colors tui menu dialogs utils docker instance stack mods config mod_config types workshop server_control; do
     source "${SCRIPT_DIR}/lib/${lib}.sh"
 done
+
+# On the host the manager runs in its own container (./dayz-manager).
+# DAYZ_HOST_MODE=1 keeps the old way for instances that are not migrated yet.
+if ! is_manager_container && [[ "${DAYZ_HOST_MODE:-}" != "1" ]]; then
+    exec bash "${SCRIPT_DIR}/dayz-manager" "$@"
+fi
 
 # Set up cleanup trap
 trap cleanup EXIT
@@ -27,8 +33,9 @@ tui_init
 require_docker
 init_user_identity
 
-# Standard search root: ~/servers
-SEARCH_ROOT="${INVOKING_HOME}/servers"
+# Folder with the instances: the volume inside the manager container,
+# ~/servers in the old host mode
+SEARCH_ROOT="$(servers_root)"
 
 # =============================================================================
 # Instance Selector (TUI)
@@ -91,7 +98,7 @@ select_instance() {
                     export DAYZ_USER="$INVOKING_USER"
                     export DAYZ_HOME="$INVOKING_HOME"
                     
-                    if ! groups | grep -q "\\bdocker\\b"; then
+                    if ! is_manager_container && ! groups | grep -q "\\bdocker\\b"; then
                         if confirm "Installer requires root/docker privileges. Run with sudo?" "y"; then
                             printf "%s" "$SHOW_CURSOR"
                             sudo -E bash "${SCRIPT_DIR}/install-dayz-docker.sh"

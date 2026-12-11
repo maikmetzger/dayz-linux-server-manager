@@ -394,7 +394,8 @@ check_mod_load_order() {
     shift
     local -a current_ids=("$@")
     
-    local rules_json="${SCRIPT_DIR}/data/workshop_rules.json"
+    local rules_json
+    rules_json="$(manager_data_dir)/workshop_rules.json"
     [[ -f "$rules_json" ]] || return 0
     
     # Get dependencies from rules

@@ -9,7 +9,10 @@ import os
 import time
 
 DAYZ_APPID = "221100"
-CACHE_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "workshop_cache_v3.json")
+# DAYZ_MANAGER_DATA points into the volume inside the manager container, so
+# the cache survives the --rm container (see docker/manager/Dockerfile).
+CACHE_DIR = os.environ.get("DAYZ_MANAGER_DATA") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+CACHE_FILE = os.path.join(CACHE_DIR, "workshop_cache_v3.json")
 CACHE_EXPIRY_SEARCH = 3600 # 1 hour
 CACHE_EXPIRY_DETAILS = 86400 # 24 hours
 

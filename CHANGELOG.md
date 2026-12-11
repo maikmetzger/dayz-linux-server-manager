@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `./dayz-manager`: the manager runs in its own Docker container; the host only needs Docker
+- All instances live in one Docker volume (`dayz-servers`), each data folder mounted as a volume subpath
+- Server image with `run.sh` and the ban expiry daemon built in (`docker/server/Dockerfile`)
+- Migration of old `~/servers` instances into the volume, with copy check and the old folder kept as backup
+- `export` / `import` commands for direct file access, `ufw` command to open an instance's ports
+
+### Changed
+- `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container
+- "Update run.sh" in the installer became "Rebuild Server Image"; running servers are recreated on the new image
+- Workshop cache and rules are kept in the volume (`.manager/`) instead of the checkout
+
+### Fixed
+- Ban expiry daemon failed with `ModuleNotFoundError: rowfmt` (the file was never copied into the container)
+
 ## 1.0.0
 
 ### Added

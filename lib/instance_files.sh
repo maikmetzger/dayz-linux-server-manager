@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# =============================================================================
+# DayZ Server Scripts - Instance Files (compose file, marker)
+# =============================================================================
+# Writes the files that describe one instance in the volume layout:
+#   <servers root>/<name>/docker-compose.yml
+#   <servers root>/<name>/.dayz-instance
+# Used by the installer (new instances) and by the migration (old ones).
+#
+# The compose file never uses relative bind mounts. Compose runs inside the
+# manager container, where "./data" resolves to a path the Docker daemon on
+# the host does not know: the daemon then mounts empty folders and the server
+# starts with an empty config, without any error. Each data folder is a
+# subpath of the shared volume instead.
+# Requires: lib/stack.sh, lib/utils.sh
+# =============================================================================
+
+# Prevent double-sourcing
+[[ -n "${_DAYZ_INSTANCE_FILES_LOADED:-}" ]] && return 0
+_DAYZ_INSTANCE_FILES_LOADED=1
+
+# UDP ports DayZ uses above the game port: game +0..+3 (RCON is +3)
+readonly DAYZ_PORT_RANGE_EXTRA=3
+
+# Network part of the service: host networking, or published UDP ports
+# Usage: compose_network_block yes|no GAME_PORT
+compose_network_block() {
+    local use_host_net="$1" dz_port="$2"
+    if [[ "${use_host_net}" == "yes" ]]; then
+        echo "    network_mode: host"
+        return 0
+    fi
+    echo "    ports:"
+    local p
+    for ((p = dz_port; p <= dz_port + DAYZ_PORT_RANGE_EXTRA; p++)); do
+        echo "      - \"${p}:${p}/udp\""
+    done
+    echo "      - \"\${DZ_QUERY_PORT}:\${DZ_QUERY_PORT}/udp\""
+}
+
+# One volume mount per data folder, all subpaths of the shared volume
+# Usage: compose_volume_mounts NAME
+compose_volume_mounts() {
+    local name="$1" dir
+    echo "    volumes:"
+    for dir in "${DAYZ_INSTANCE_DATA_DIRS[@]}"; do
+        cat <<EOF
+      - type: volume
+        source: servers
+        target: /dayz/${dir}
+        volume:
+          subpath: ${name}/data/${dir}
+EOF
+    done
+}
+
+# Full docker-compose.yml for an instance on stdout
+# Usage: compose_yaml NAME yes|no GAME_PORT
+compose_yaml() {
+    local name="$1" use_host_net="$2" dz_port="$3"
+    cat <<EOF
+name: dayz-${name}
+services:
+  dayz:
+    image: \${DAYZ_SERVER_IMAGE:-${DAYZ_SERVER_IMAGE}}
+    pull_policy: never
+    container_name: \${CONTAINER_NAME}
+    restart: on-failure:5
+$(compose_network_block "${use_host_net}" "${dz_port}")
+    stop_signal: SIGINT
+    stop_grace_period: 90s
+    user: "\${PUID}:\${PGID}"
+    environment:
+      HOME: /dayz
+      APPID: \${APPID}
+      WORKSHOP_APPID: \${WORKSHOP_APPID}
+      DZ_PORT: \${DZ_PORT}
+      DZ_QUERY_PORT: \${DZ_QUERY_PORT}
+      DZ_EXTRA_PARAMS: \${DZ_EXTRA_PARAMS}
+      DZ_SYNC_ON_START: \${DZ_SYNC_ON_START}
+      DZ_UPDATE_ON_START: \${DZ_UPDATE_ON_START}
+      DZ_SERVERFILES: /dayz/serverfiles
+      DZ_CONFIG_DIR: /dayz/config
+      DZ_PROFILE: /dayz/profile
+      DZ_STATE: /dayz/state
+    ulimits:
+      nofile:
+        soft: 100000
+        hard: 100000
+$(compose_volume_mounts "${name}")
+    command: ["/dayz/run.sh","foreground"]
+    healthcheck:
+      test: ["CMD-SHELL","pgrep -f DayZServer >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+volumes:
+  servers:
+    name: ${DAYZ_VOLUME}
+    external: true
+EOF
+}
+
+# Usage: write_compose_file INSTANCE_DIR NAME yes|no GAME_PORT
+write_compose_file() {
+    local inst_dir="$1" name="$2" use_host_net="$3" dz_port="$4"
+    compose_yaml "${name}" "${use_host_net}" "${dz_port}" > "${inst_dir}/docker-compose.yml"
+}
+
+# Every data folder an instance needs (the volume subpaths must exist)
+# Usage: create_instance_data_dirs INSTANCE_DIR
+create_instance_data_dirs() {
+    local inst_dir="$1" dir
+    for dir in "${DAYZ_INSTANCE_DATA_DIRS[@]}"; do
+        mkdir -p "${inst_dir}/data/${dir}"
+    done
+}
+
+# .dayz-instance marker the server manager discovers instances by.
+# EXTRA is appended as is (for example "MIGRATED_FROM=/home/me/servers/x").
+# Usage: write_instance_marker INSTANCE_DIR NAME GAME_PORT QUERY_PORT yes|no [EXTRA]
+write_instance_marker() {
+    local inst_dir="$1" name="$2" dz_port="$3" query_port="$4" use_host_net="$5" extra="${6:-}"
+    {
+        echo "INSTANCE_NAME=${name}"
+        echo "CONTAINER_NAME=dayz-${name}"
+        echo "DIR=${inst_dir}"
+        echo "DZ_PORT=${dz_port}"
+        echo "DZ_QUERY_PORT=${query_port}"
+        echo "HOST_NETWORK=${use_host_net}"
+        echo "LAYOUT=volume"
+        [[ -z "${extra}" ]] || echo "${extra}"
+    } > "${inst_dir}/.dayz-instance"
+    chmod 600 "${inst_dir}/.dayz-instance" || true
+}

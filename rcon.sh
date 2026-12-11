@@ -11,7 +11,7 @@ IFS=$'\n\t'
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # Load Libraries
-for lib in colors tui menu dialogs utils docker instance; do
+for lib in colors tui menu dialogs utils docker instance stack; do
     source "${SCRIPT_DIR}/lib/${lib}.sh"
 done
 
@@ -129,7 +129,8 @@ main_menu() {
     while true; do
         draw_header "DayZ RCON Console"
         
-        local scan_root="${INVOKING_HOME}/servers"
+        local scan_root
+        scan_root="$(servers_root)"
         mapfile -t markers < <(discover_instances_under "${scan_root}")
         
         if [[ ${#markers[@]} -eq 0 ]]; then

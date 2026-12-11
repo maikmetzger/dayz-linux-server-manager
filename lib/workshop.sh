@@ -913,7 +913,8 @@ _ws_install_selected() {
 workshop_browser() {
     local instance_dir="$1"
     local mods_txt="${instance_dir}/data/config/mods.txt"
-    local rules_json="${SCRIPT_DIR}/data/workshop_rules.json"
+    local rules_json
+    rules_json="$(manager_data_dir)/workshop_rules.json"
     local f_text="$WS_DEFAULT_TEXT" f_sort="$WS_DEFAULT_SORT" f_limit="Fill" f_mode="Title" current_page=1
     local selection=0 offset=0 f_changed=1 f_clear=0 count=0 fetch_count=0 last_fetch_limit=0
     local -a items=()
