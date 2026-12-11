@@ -1,0 +1,248 @@
+# Porting Plan: OpenTUI Manager in Docker
+
+Status: **planned**, nothing ported yet. The Bash TUI (`server-manager.sh`) is still the app.
+
+## 1. Goal
+
+Replace the Bash TUI with a component based, reactive TUI built on
+[OpenTUI](https://github.com/anomalyco/opentui) + SolidJS, running in its own
+Docker container ("manager") that controls the DayZ server containers.
+
+Why:
+
+- **Real components.** Dialogs, menus, tables and forms are written once and reused.
+  Layout (flexbox), width, wrapping and borders are computed by the library instead of
+  counting characters by hand.
+- **No blocking redraw loop.** Today every screen is "clear screen, draw everything,
+  block on `read -rsn1`, repeat". Nothing updates without a key press (the clock in the
+  Mod Manager stands still, a crashed server keeps showing `RUNNING`), every key press
+  redraws the whole screen, and long actions freeze the menu. OpenTUI keeps state in
+  signals and only redraws the cells that changed, while keyboard input, timers and
+  child processes run at the same time.
+- **One install command, more platforms.** The host only needs Docker. Everything else
+  (Bun, OpenTUI, Python, Docker CLI) lives in the manager image. Updates are `docker pull`.
+
+## 2. Decisions
+
+| Topic | Decision |
+|---|---|
+| UI stack | Bun + OpenTUI + SolidJS (TypeScript) |
+| Where the UI runs | In a manager container, started with `docker run -it --rm` (on demand) |
+| How it controls servers | Through the mounted Docker socket. Servers are **sibling** containers, not Docker in Docker. Servers keep running when the manager exits. |
+| Server data | One Docker volume (`dayz`). Each instance mounts its part with Compose `volume.subpath`. Same on Linux, Windows and macOS. |
+| Existing Linux installs | Migrated once, automatically, with a backup of the old folder |
+| Parsing (JSON, XML, CFG, Steam) | Stays in the stdlib Python modules in `lib/*.py`, called from TypeScript via argv/stdin |
+| Inside the server container | Stays Bash (`run.sh`, `ban_expiry_daemon.sh`), baked into the server image |
+| Windows network mode | Bridge mode with published ports as default, not `network_mode: host` |
+
+### Rule change for `CLAUDE.md`
+
+Replace "Pure bash + stdlib Python (no external dependencies)" with:
+
+> The host only needs Docker. Manager: Bun + OpenTUI + SolidJS in a container.
+> Server: Bash in a container. Parsing: stdlib Python modules.
+
+This is done in phase 4, when the Bash TUI is removed.
+
+## 3. Target architecture
+
+```
+                      Docker on the host
+ ┌──────────────────────────────────────────────────────────┐
+ │                                                          │
+ │  dayz-manager (Bun + OpenTUI + Python + docker CLI)      │
+ │       │                                                  │
+ │       │ /var/run/docker.sock                             │
+ │       ▼                                                  │
+ │  dayz-<name1>          dayz-<name2>          ...         │
+ │  (DayZServer, run.sh,  (DayZServer, run.sh,              │
+ │   ban expiry daemon)    ban expiry daemon)               │
+ │                                                          │
+ │  volume "dayz":  <name1>/data/{config,profile,...}       │
+ │                  <name2>/data/{config,profile,...}       │
+ └──────────────────────────────────────────────────────────┘
+```
+
+Manager start (what the `dayz-manager` launcher runs, Linux):
+
+```bash
+docker run -it --rm --name dayz-manager \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v dayz:/servers \
+  --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)" \
+  ghcr.io/maikmetzger/dayz-manager:latest
+```
+
+Instance compose file (server side), one mount per data folder:
+
+```yaml
+volumes:
+  - type: volume
+    source: dayz
+    target: /dayz/config
+    volume:
+      subpath: <name>/data/config
+```
+
+Later option (not in this plan): run the manager permanently
+(`restart: unless-stopped`) and attach the UI with `docker exec -it`. That enables
+background jobs such as scheduled restarts, mod update checks and notifications.
+Same image, so the switch is cheap.
+
+## 4. Verified so far
+
+A throwaway spike (OpenTUI 0.9.17, SolidJS, Bun 1.4.5, Python 3.12, docker CLI with
+Compose plugin, Docker Engine 29.9, Compose 5.7) was run on Linux. Results:
+
+| Check | Result |
+|---|---|
+| OpenTUI renders inside a container with `-it` (colors, borders, arrow keys) | OK |
+| Manager starts a sibling server via `docker compose up` over the socket | OK |
+| Server keeps running after the manager exits, terminal is restored | OK |
+| Manager runs as UID 1000 (not root), new files are owned by UID 1000 | OK |
+| Compose `volume.subpath` | OK |
+| Migration with `cp -a` from a host folder into the volume keeps owner, mode (`600`) and relative symlinks | OK |
+| Terminal resize reflows the layout | OK |
+| Python available for `lib/*.py` | OK |
+
+### Findings that shape the plan
+
+1. **Silent data loss trap.** Today's compose files use relative bind mounts
+   (`./data/config:/dayz/config`). Run from inside the manager container, Compose
+   resolves them to paths that only exist in the manager, the daemon creates **empty,
+   root owned folders on the host**, and the server starts **with an empty config and no
+   error**. The compose files must move to volume + `subpath` before (or together with)
+   the manager moving into a container.
+2. **RCON does not need host networking in the manager.** `rcon_lib.sh` already runs
+   the client via `docker exec` inside the server container and talks to `127.0.0.1` there.
+3. **Mod symlinks are safe to migrate.** `run.sh` creates `@<id>` links that point to
+   container paths (`/dayz/...`). Host side code reads
+   `steamapps/workshop/content/221100` directly and never follows those links.
+4. **Server image changes.** `run.sh` and `lib/` are bind mounted from the host today
+   (`./run.sh:/dayz/run.sh:ro`, `./lib:/dayz/lib:ro`). They move into the server image.
+   `build: context: .` per instance still works from inside the manager, but a prebuilt
+   image on `ghcr.io` is preferred.
+5. **Emoji width differs per terminal.** Emoji with variation selector 16 (`⚒️ ▶️ ⏹️ 🖥️ ⬆️`)
+   are drawn one or two cells wide depending on the terminal, which shifts right borders.
+   This affects the Bash TUI as well. Follow "ASCII first" and avoid those emoji in layout
+   critical places.
+6. **Manager image size is about 530 MB** (Bun alone is about 107 MB). Acceptable next to
+   multi GB server images, can be reduced later with `bun build --compile` and a slimmer base.
+7. **Use async process calls everywhere.** The spike used `Bun.spawnSync`, which blocks the
+   UI just like Bash. The real app uses `Bun.spawn` and streams (`docker events`, log tails).
+
+### From documentation only (not tested here)
+
+| Topic | Finding |
+|---|---|
+| Windows: WSL distro needed? | No. Docker Desktop sets up its own WSL 2 backend. The WSL 2 feature itself is required. |
+| Windows: mount `/var/run/docker.sock` | Works. Blocked only by Enhanced Container Isolation (enterprise setting) unless allow listed. |
+| Compose `volume.subpath` | Docker Engine 26.0 / Compose 2.26.0 (2024) and newer, included in current Docker Desktop |
+| Bind mounts from `C:\` | Officially much slower than the Linux filesystem. Volumes avoid this. |
+| `--network host` on Docker Desktop | GA since 4.34, opt in setting. LAN reachability for UDP game ports is **not documented**, so use published ports on Windows. |
+| Windows Home | Removed from the official requirements list in 2025, a note says Linux containers still work. |
+| Windows Firewall | Unclear whether published UDP ports are opened automatically. Plan an inbound UDP rule. |
+| DayZ server on ARM / Apple Silicon | Linux server is x86_64 only. Emulation under Rosetta is unverified and likely too slow. |
+| OpenTUI runtime | Bun >= 1.3.14, or Node >= 26.4 with `--experimental-ffi`. `bun build --compile` documented. musl/Alpine supported. |
+
+Platform support target:
+
+| System | Manager UI | DayZ server |
+|---|---|---|
+| Linux x86_64 | yes | yes (main target) |
+| Windows + Docker Desktop | yes | yes, bridge mode |
+| macOS Intel | yes | possible, not a focus |
+| macOS Apple Silicon / Linux ARM | yes | no (x86_64 only server) |
+
+## 5. Inventory: what happens to each part
+
+| Part | Size | Fate |
+|---|---|---|
+| Python modules `lib/*.py` + tests in `tests/` | ~3,750 lines | **Keep.** Called from TypeScript. Add JSON output where the TS side needs it. |
+| In server container: `run.sh`, `lib/ban_expiry_daemon.sh`, `lib/be_rcon.py` | ~850 lines | **Keep as Bash/Python**, move into the server image |
+| Logic without UI: `docker.sh`, `instance.sh`, `mods.sh`, `rcon_lib.sh`, `json_helpers.sh`, `constants.sh` | ~1,450 lines | **Port to TypeScript** domain modules |
+| UI primitives: `tui.sh`, `menu.sh`, `dialogs.sh`, `colors.sh` | ~780 lines | **Replace** with a component library |
+| Screens mixing UI and logic: `mod_config.sh`, `workshop.sh`, `players.sh`, `config.sh`, `admin_config.sh`, `types.sh`, `file_browser.sh`, `server_control.sh`, `server-manager.sh` | ~6,500 lines | **Split:** logic into TS modules, UI into components and screens |
+| Installer `install-dayz-docker.sh` | ~1,000 lines | **Split:** a small `install.sh` (install Docker, pull images, create launcher) stays Bash. Instance creation becomes a wizard screen in the app. |
+
+Component mapping:
+
+| Today (Bash) | Component |
+|---|---|
+| `run_menu` | `<Menu items onSelect />` |
+| Mod Manager table built with `printf` | `<ModTable mods onToggle onMove />` (OpenTUI `TextTable` via `extend()`) |
+| `show_message`, confirm prompts | `<Dialog>`, `<Confirm>` with automatic wrapping |
+| Header with `[SYNC NEEDED]` | `<Header instance status needsSync />` |
+| Footer key hints | `<KeyBar keys />` fed by the active screen |
+| Config editor fields | `input`, `select`, categories as `tab_select` |
+| Review before save | `diff` (old vs new `serverDZ.cfg`) |
+| Logs, RCON console | `scrollbox` with streaming output, optionally `EmbeddedTerminal` |
+
+Own components wrap OpenTUI so that API changes before OpenTUI 1.0 only touch this layer.
+
+## 6. Phases
+
+### Phase 1: Foundation (no new UI yet)
+
+Important: once data lives in volumes, the Bash TUI on the host can no longer read it
+(volumes are under `/var/lib/docker/volumes`, root only). So the **existing Bash TUI moves
+unchanged into the manager container first**. The image already has Bash, Python and the
+docker CLI.
+
+- [ ] Server image contains `run.sh` and `lib/` (no more host bind mounts for code)
+- [ ] Compose template uses volume `dayz` + `subpath` for `serverfiles`, `config`, `profile`, `state`, `backups`
+- [ ] Manager image (`tui/Dockerfile`): Bun, Python 3, docker CLI + Compose plugin, Bash TUI
+- [ ] Launcher script that runs the manager container (Linux)
+- [ ] `SEARCH_ROOT` points to `/servers` inside the manager
+- [ ] Migration: detect old instances in `~/servers`, stop them, copy into the volume
+      (`cp -a`), rewrite compose files, rename the old folder to `~/servers.backup-<date>`,
+      start only after confirmation
+- [ ] Export/import command as escape hatch for direct file access (SFTP users)
+- [ ] Regression test for the empty config trap (compose must not use relative bind mounts)
+
+Done when: existing instances run as before, managed by the Bash TUI inside the manager container.
+
+### Phase 2: New app foundation
+
+- [ ] `tui/` project: Bun + OpenTUI + SolidJS, `tsconfig.json`, `bunfig.toml`
+- [ ] Component library: `Menu`, `Dialog`, `Confirm`, `Header`, `KeyBar`, `Table`
+- [ ] Domain modules in TS: docker (async, `docker events` for live status), instances, mods
+- [ ] Bridge to Python modules (spawn with argv/stdin, parse JSON)
+- [ ] Screens: instance selector, main menu, start/stop/restart with live status
+- [ ] Tests with `bun test` and `testRender` snapshots
+- [ ] Check whether the renderer can hand the terminal to the Bash TUI and take it back
+      (to open screens that are not ported yet)
+
+Done when: the new app can list, start and stop instances with live status.
+
+### Phase 3: Port screens (ordered by value)
+
+1. [ ] Mod Manager (toggle, move, add, remove, sync, info, fix mods)
+2. [ ] Logs (streaming, scrollable)
+3. [ ] RCON console + player list (auto refresh)
+4. [ ] Workshop browser
+5. [ ] Server settings (with diff before save)
+6. [ ] Loot economy, mod configs, admin tools, wipe
+7. [ ] Instance install wizard
+
+Each screen: logic in a TS module (no UI), UI as components, snapshot test,
+regression tests ported where they exist.
+
+### Phase 4: Delivery
+
+- [ ] GitHub Action builds server and manager images and pushes them to `ghcr.io`
+- [ ] `install.sh` (Linux): install Docker if missing, pull images, create `dayz-manager` launcher
+- [ ] `install.ps1` (Windows): check Docker Desktop, create volume, pull images, create launcher,
+      default to bridge mode, hint or rule for Windows Firewall UDP ports
+- [ ] "Update manager" action (`docker pull` + restart)
+- [ ] Remove the Bash TUI, update `CLAUDE.md` rules and `README.md` requirements
+
+## 7. Risks and open questions
+
+- **OpenTUI is pre 1.0** (0.9.x, frequent releases). Pin versions, keep own component layer.
+- **`TextTable` and `EmbeddedTerminal`** are not Solid intrinsics, they need `extend()`. Not tried yet.
+- **Handing the terminal back to Bash** during the transition is unverified (phase 2 check).
+- **Windows Firewall and LAN reachability** need a real Windows test.
+- **Docker socket access equals root on the host.** Not new (today the script uses `sudo docker`), but document it.
+- **File access for users who edit configs via SFTP** changes; covered by in app editors plus export/import.
+- **Image size** (~530 MB manager) may need tuning.
