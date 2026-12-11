@@ -23,13 +23,13 @@ export function Confirm(props: ConfirmProps) {
     }
   })
   const button = (label: string, active: boolean) => (
-    <box paddingLeft={1} paddingRight={1} backgroundColor={active ? theme.selectedBg : undefined}>
-      <text fg={active ? theme.selectedFg : theme.dim}>{label}</text>
+    <box paddingLeft={2} paddingRight={2} backgroundColor={active ? theme.accent : theme.element}>
+      <text fg={active ? theme.background : theme.dim}>{active ? <strong>{label}</strong> : label}</text>
     </box>
   )
   return (
     <Overlay title={props.title} kind="info"
-      keys={[{ key: "y/n", label: "answer" }, { key: "<- ->", label: "choose" }, { key: "Enter", label: "ok" }]}>
+      keys={[{ key: "y/n", label: "answer" }, { key: "←→", label: "choose" }, { key: "enter", label: "ok" }]}>
       <text fg={theme.text} wrapMode="word">{props.message}</text>
       <box flexDirection="row" gap={2}>
         {button(props.yesLabel ?? "Yes", yes())}

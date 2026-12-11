@@ -1,51 +1,51 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`instance list snapshot 1`] = `
-" DayZ Server Manager                                                            
+"                                                                                
                                                                                 
- ╭─ Instances ────────────────────────────────────────────────────────────────╮ 
- │   Instance                            Status        Ports         Network  │ 
- │────────────────────────────────────────────────────────────────────────────│ 
- │ * alpha                               RUNNING       2302/27016    host     │ 
- │ o beta                                STOPPED       2402/27116    bridge   │ 
- ╰────────────────────────────────────────────────────────────────────────────╯ 
+  ▎                                                                             
+  ▎ Instances                                                 1 of 2 running    
+  ▎                                                                             
+  ▎     Instance                       Status        Ports         Network      
+  ▎ ▎ ● alpha                          RUNNING       2302/27016    host         
+  ▎   ○ beta                           STOPPED       2402/27116    bridge       
+  ▎                                                                             
                                                                                 
+                  enter open   i install/manage   r reload   ? help   q quit    
                                                                                 
-                                                                                
- Enter open  i install/manage  r reload  ? help  q quit                         
 "
 `;
 
 exports[`main menu snapshot with sync flag and server name 1`] = `
-" DayZ : alpha                                                     [SYNC NEEDED] * RUNNING 
+"                                                                                          
+  DayZ  /  alpha                                                 SYNC NEEDED   ● running  
                                                                                           
- ╭─ Menu ─────────────────────────╮  ╭─ Server ─────────────────────────────────────────╮ 
- │ > Start server                 │  │ Status    RUNNING                                │ 
- │   Stop server                  │  │ Docker    Up 3 minutes (healthy)                 │ 
- │   Restart server               │  │ Name      Alpha PvE                              │ 
- │────────────────────────────────│  │ Ports     2302/27016 (host network)              │ 
- │   Mod Manager [SYNC NEEDED]    │  │ Mods      4 enabled, 0 listed                    │ 
- │   Workshop classic             │  ╰──────────────────────────────────────────────────╯ 
- │   Wipe server data classic     │                                                       
- │────────────────────────────────│  ╭─ Output ─────────────────────────────────────────╮ 
- │   Loot economy classic         │  │ Output of start, stop and restart shows up here. │ 
- │   Server settings classic      │  │                                                  │ 
- │   RCON settings classic        │  │                                                  │ 
- │   Server control classic       │  │                                                  │ 
- │   Mod configs classic          │  │                                                  │ 
- │   Admin tools classic          │  │                                                  │ 
- │────────────────────────────────│  │                                                  │ 
- │   RCON console classic         │  │                                                  │ 
- │   View logs classic            │  │                                                  │ 
- │   Enter shell classic          │  │                                                  │ 
- │────────────────────────────────│  │                                                  │ 
- │   Update server classic        │  │                                                  │ 
- │────────────────────────────────│  │                                                  │ 
- │   Switch instance              │  │                                                  │ 
- │                                │  │                                                  │ 
- │                                │  │                                                  │ 
- ╰────────────────────────────────╯  ╰──────────────────────────────────────────────────╯ 
+  ▎                                                                                       
+  ▎ ▎ Start server                      Status   running                                  
+  ▎   Stop server                       Name     Alpha PvE                                
+  ▎   Restart server                    Ports    2302/27016  host network                 
+  ▎                                     Mods     4 enabled · 0 listed                     
+  ▎   Mod Manager     sync needed                                                         
+  ▎   Workshop            classic                                                         
+  ▎   Wipe server data    classic                                                         
+  ▎                                     Output                                            
+  ▎   Loot economy        classic                                                         
+  ▎   Server settings     classic       Output of start, stop and restart shows up        
+  ▎   RCON settings       classic       here.                                             
+  ▎   Server control      classic                                                         
+  ▎   Mod configs         classic                                                         
+  ▎   Admin tools         classic                                                         
+  ▎                                                                                       
+  ▎   RCON console        classic                                                         
+  ▎   View logs           classic                                                         
+  ▎   Enter shell         classic                                                         
+  ▎                                                                                       
+  ▎   Update server       classic                                                         
+  ▎                                                                                       
+  ▎   Switch instance                                                                     
+  ▎                                                                                       
                                                                                           
- Enter run  Esc instances  q quit                                                         
+  enter run   esc instances   q quit                                                      
+                                                                                          
 "
 `;

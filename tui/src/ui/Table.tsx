@@ -2,7 +2,7 @@
 // or flexible; the layout engine does the arithmetic, text is cut at the cell edge.
 import { createEffect, createUniqueId, For } from "solid-js"
 import type { ScrollBoxRenderable } from "@opentui/core"
-import { theme } from "./theme"
+import { BAR, SCROLLBAR, theme } from "./theme"
 
 export type Column = { title: string; width?: number; grow?: number }
 
@@ -17,11 +17,14 @@ export type TableProps = {
   shrink?: boolean
 }
 
-function CellBox(props: { column: Column; cell: Cell; fg?: string }) {
+/** Colored cells keep their color on the selected row (status stays readable), plain ones turn white and bold. */
+function CellBox(props: { column: Column; cell: Cell; fg?: string; selected?: boolean }) {
+  const color = () => props.fg ?? (props.selected && props.cell.color === theme.dim ? theme.text : props.cell.color)
+    ?? (props.selected ? theme.selectedFg : theme.text)
   return (
     <box width={props.column.width} flexGrow={props.column.grow ?? (props.column.width ? 0 : 1)}
       flexShrink={props.column.width ? 0 : 1} paddingRight={1} height={1} overflow="hidden">
-      <text fg={props.fg ?? props.cell.color ?? theme.text} wrapMode="none" truncate>{props.cell.text}</text>
+      <text fg={color()} wrapMode="none" truncate>{props.selected ? <strong>{props.cell.text}</strong> : props.cell.text}</text>
     </box>
   )
 }
@@ -36,26 +39,27 @@ export function Table(props: TableProps) {
   })
   return (
     <box flexDirection="column" flexShrink={props.shrink ? 1 : 0}>
-      <box flexDirection="row" paddingLeft={1} border={["bottom"]} borderColor={theme.border}>
+      <box flexDirection="row" paddingLeft={2} flexShrink={0}>
         <For each={props.columns}>
           {(column) => <CellBox column={column} cell={{ text: column.title }} fg={theme.dim} />}
         </For>
       </box>
-      <scrollbox ref={scroll} flexGrow={0} flexShrink={1} maxHeight={Math.max(1, props.rows.length)}>
-      <For each={props.rows} fallback={<text fg={theme.dim} paddingLeft={1}>{props.emptyText ?? "Nothing here."}</text>}>
-        {(row, index) => {
-          const isSelected = () => index() === props.selected
-          return (
-            <box id={prefix + index()} flexDirection="row" paddingLeft={1} backgroundColor={isSelected() ? theme.selectedBg : undefined}>
-              <For each={props.columns}>
-                {(column, c) => (
-                  <CellBox column={column} cell={row[c()] ?? { text: "" }} fg={isSelected() ? theme.selectedFg : undefined} />
-                )}
-              </For>
-            </box>
-          )
-        }}
-      </For>
+      <scrollbox scrollbarOptions={SCROLLBAR} ref={scroll} flexGrow={0} flexShrink={1} maxHeight={Math.max(1, props.rows.length)}>
+        <For each={props.rows} fallback={<text fg={theme.dim} paddingLeft={2}>{props.emptyText ?? "Nothing here."}</text>}>
+          {(row, index) => {
+            const isSelected = () => index() === props.selected
+            return (
+              <box id={prefix + index()} flexDirection="row" backgroundColor={isSelected() ? theme.selectedBg : undefined}>
+                <text fg={theme.accent} width={2} flexShrink={0}>{isSelected() ? BAR : " "}</text>
+                <For each={props.columns}>
+                  {(column, c) => (
+                    <CellBox column={column} cell={row[c()] ?? { text: "" }} selected={isSelected()} />
+                  )}
+                </For>
+              </box>
+            )
+          }}
+        </For>
       </scrollbox>
     </box>
   )

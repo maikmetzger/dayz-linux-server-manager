@@ -29,13 +29,18 @@ afterEach(() => {
   current = undefined
 })
 
-test("dialog wraps long text inside its border (Bash TUI overflowed here)", async () => {
+test("dialog wraps long text inside its panel (Bash TUI overflowed here)", async () => {
   const words = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running on this machine?"
   const t = await show(() => <Dialog title="Error" message={words} kind="error" onClose={() => {}} />, 50, 16)
   const text = await frame(t)
-  const inside = text.split("\n").filter((line) => line.includes("│"))
-  for (const line of inside) expect(line.trimEnd().endsWith("│")).toBe(true)
-  const flat = inside.map((l) => l.replace(/│/g, " ")).join(" ").replace(/\s+/g, " ")
+  const inside = text.split("\n").filter((line) => line.includes("▎"))
+  const left = inside[0]!.indexOf("▎")
+  const panelWidth = Math.floor(50 * 0.9) // Overlay: 90% of the terminal
+  for (const line of inside) {
+    expect(line.indexOf("▎")).toBe(left)
+    expect(line.trimEnd().length).toBeLessThanOrEqual(left + panelWidth)
+  }
+  const flat = inside.map((l) => l.replace(/▎/g, " ")).join(" ").replace(/\s+/g, " ")
   expect(flat).toContain("Is the docker daemon running on this machine?")
 })
 

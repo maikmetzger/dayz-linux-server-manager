@@ -119,7 +119,7 @@ test("i opens the installer, Esc goes back, q quits", async () => {
   await tick(20)
   expect(app.legacy).toEqual([{ action: "install", instance: undefined }])
   await t.mockInput.pressEnter()
-  expect(await frame(t)).toContain("Menu")
+  expect(await frame(t)).toContain("Start server")
   await t.mockInput.pressEscape()
   await tick(80)
   expect(await frame(t)).toContain("Instances")

@@ -74,8 +74,8 @@ Port of the Bash TUI, phase 2 of `docs/PORTING.md`. Pinned versions in `tui/pack
 - `src/domain/` - No UI: `process.ts` (async spawn, `ProcessRunner` for fakes), `docker.ts`, `instances.ts`, `mods.ts`, `python.ts` (lib/*.py bridge), `legacy.ts` (hands the terminal to `server-manager.sh --action`)
 - Mod Manager domain: `modlist.ts` (mods.txt edits) and `deps.ts` (dependency rules) are parity tested against `lib/mods.sh` (`test/*-parity.test.ts`, `test/deps.test.ts`); keep both sides in step. `modservice.ts` combines them with files, lib/*.py, Steam and `docker exec`
 - `src/state/store.ts` - Solid signals; `docker events` keep the status live
-- `src/ui/` - Own components over OpenTUI (`Menu`, `Table`, `Dialog`, `Confirm`, `Prompt`, `Header`, `KeyBar`); `keys.tsx` routes keys to the top layer only, `overlay.tsx` gives screens `alert()`/`confirm()`/`prompt()`
-- Boxes drawn on top of a screen get an opaque background on the bordered box itself (`theme.background`): line glyphs sit mid cell, a lighter fill shows half a cell past the border
+- `src/ui/` - Own components over OpenTUI (`Panel`, `Badge`, `Menu`, `Table`, `Dialog`, `Confirm`, `Prompt`, `Header`, `KeyBar`, `Logo`); `keys.tsx` routes keys to the top layer only, `overlay.tsx` gives screens `alert()`/`confirm()`/`prompt()` and `toast()` for success feedback
+- Look (OpenCode style): surfaces instead of frames. `Panel` is a filled box, optionally with a `▎` accent bar; selection is a tinted row plus the bar; dialogs float on a dimmed backdrop; colors only from `ui/theme.ts`. Use block glyphs (`█▀▄▎`) next to fills, never line glyphs (`│─╮`): a line sits mid cell and a fill shows half a cell past it
 - `src/screens/` - `InstanceSelect`, `MainMenu`, `ModManager`; entries not ported yet are `LegacyAction` keys (`--mod ID` for `mod-info`, `ce-link`, `ce-cleanup`)
 - Span colors: `<span style={{ fg }}>` (a plain `fg` prop is ignored in 0.9.17)
 - Never block: no `spawnSync`, long actions stream their output

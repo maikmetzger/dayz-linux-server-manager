@@ -1,22 +1,20 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`mod manager snapshot 1`] = `
-" Mod Manager : alpha                                                                                * RUNNING 
+"                                                                                                              
+  DayZ  /  alpha  /  Mod Manager                                                                   ● running  
                                                                                                               
- ╭─ Mods: 3 enabled, 4 listed ──────────────────────────────────────────────────────────────────────────────╮ 
- │ St Type  Mod name                                           ID         Workshop         Synced           │ 
- │──────────────────────────────────────────────────────────────────────────────────────────────────────────│ 
- │ +  Cli   Community Framework                                1559212036 2025-03-01 10:00 2025-03-01 10:05 │ 
- │ +  Cli   VPPAdminTools                                      1708571078 2025-04-12 18:30 2025-02-01 09:00 │ 
- │ x  Off   Community Online Tools                             1564026768 -                MISSING FILE     │ 
- │ !  C+S   DayZ-Expansion-Book                                2116157322 2025-01-20 08:00 MISSING LINK     │ 
- ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
+  ▎                                                                                                           
+  ▎ Mods                                                                              3 enabled · 4 listed    
+  ▎                                                                                                           
+  ▎     Type    Mod name                                     ID         Workshop         Synced               
+  ▎ ▎ ● client  Community Framework                          1559212036 2025-03-01 10:00 2025-03-01 10:05     
+  ▎   ● client  VPPAdminTools                                1708571078 2025-04-12 18:30 2025-02-01 09:00     
+  ▎   ○ off     Community Online Tools                       1564026768 -                MISSING FILE         
+  ▎   ● both    DayZ-Expansion-Book                          2116157322 2025-01-20 08:00 MISSING LINK         
+  ▎                                                                                                           
                                                                                                               
-  Client                                                                                                      
-                                                                                                              
-                                                                                                              
-                                                                                                              
-                                                                                                              
+    Client  ·  1559212036                                                                                     
                                                                                                               
                                                                                                               
                                                                                                               
@@ -26,6 +24,8 @@ exports[`mod manager snapshot 1`] = `
                                                                                                               
                                                                                                               
                                                                                                               
- Enter type  u/d move  a add  r remove  s sync  f fix  Space info  q back                                     
+                                                                                                              
+  enter type   u/d move   a add   r remove   s sync   f fix   space info   q back                             
+                                                                                                              
 "
 `;

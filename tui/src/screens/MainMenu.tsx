@@ -1,6 +1,7 @@
 // Main menu of one instance. Start, stop and restart run here without
 // blocking the screen; the other entries open the classic Bash screens.
-import { createMemo, createSignal, For, onMount, Show } from "solid-js"
+import { createMemo, createSignal, For, onMount, Show, type JSX } from "solid-js"
+import { useTerminalDimensions } from "@opentui/solid"
 import { isRunning, statusLabel, type ComposeAction } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import type { LegacyAction } from "../domain/legacy"
@@ -8,9 +9,10 @@ import { useApp, type InstanceDetails } from "../app/context"
 import { Header } from "../ui/Header"
 import { KeyBar } from "../ui/KeyBar"
 import { createMenuState, Menu, separator, type MenuItem } from "../ui/Menu"
+import { Panel } from "../ui/Panel"
 import { useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
-import { statusColor, theme } from "../ui/theme"
+import { SCROLLBAR, statusColor, statusDot, theme } from "../ui/theme"
 import { portsText } from "./InstanceSelect"
 
 const MENU_WIDTH = 34 // columns: longest label plus tag
@@ -23,7 +25,7 @@ export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] 
   const classic = (id: LegacyAction, label: string, tag = CLASSIC, tagColor?: string): MenuItem =>
     ({ id, label, tag, tagColor })
   const mods = details?.mods
-  const modTag = mods?.needsSync ? "[SYNC NEEDED]" : mods?.updateCount ? `[${mods.updateCount} updates]` : CLASSIC
+  const modTag = mods?.needsSync ? "sync needed" : mods?.updateCount ? `${mods.updateCount} updates` : CLASSIC
   return [
     { id: "start", label: "Start server" },
     { id: "stop", label: "Stop server" },
@@ -52,12 +54,25 @@ export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] 
 
 function InfoRow(props: { label: string; value: string; color?: string }) {
   return (
-    <text>
-      <span style={{ fg: theme.dim }}>{props.label.padEnd(10)}</span>
+    <text wrapMode="none" truncate>
+      <span style={{ fg: theme.dim }}>{props.label.padEnd(9)}</span>
       <span style={{ fg: props.color ?? theme.text }}>{props.value}</span>
     </text>
   )
 }
+
+/** Sidebar section like OpenCode's: bold heading, rows below. */
+function Section(props: { title: string; children: JSX.Element }) {
+  return (
+    <box flexDirection="column" flexShrink={0}>
+      <text fg={theme.text}><strong>{props.title}</strong></text>
+      {props.children}
+    </box>
+  )
+}
+
+const SIDEBAR_WIDTH = 36
+const WIDE = 110 // columns from which the server info moves into a sidebar
 
 export function MainMenu(props: { instance: Instance; onBack: () => void; onOpenMods: () => void }) {
   const app = useApp()
@@ -110,36 +125,69 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
   })
 
   const mods = () => details()?.mods
+  const dims = useTerminalDimensions()
+  const wide = () => dims().width >= WIDE
+  const network = () => `${inst.hostNetwork ? "host" : "bridge"} network`
+  const modText = () => (mods() ? `${mods()!.enabled} enabled · ${mods()!.mods.length} listed` : "-")
+
+  const serverInfo = () => (
+    <>
+      <Section title="Server">
+        <text wrapMode="none" truncate>
+          <span style={{ fg: statusColor(label()) }}>{statusDot(label())} </span>
+          <span style={{ fg: theme.text }}>{label().toLowerCase()}</span>
+        </text>
+        <text fg={theme.dim} wrapMode="none" truncate>{status().text || "no container yet"}</text>
+        <text fg={theme.dim} wrapMode="none" truncate>{details()?.hostname ?? "-"}</text>
+      </Section>
+      <Section title="Network">
+        <text fg={theme.dim} wrapMode="none" truncate>{portsText(inst)}  {network()}</text>
+      </Section>
+      <Section title="Mods">
+        <text fg={theme.dim} wrapMode="none" truncate>{modText()}</text>
+        <Show when={mods()?.needsSync}><text fg={theme.warn}>● sync needed</text></Show>
+        <Show when={!mods()?.needsSync && mods()?.updateCount}>
+          {(count) => <text fg={theme.info}>● {count()} update{count() > 1 ? "s" : ""}</text>}
+        </Show>
+      </Section>
+    </>
+  )
+
   return (
     <box flexDirection="column" flexGrow={1}>
-      <Header title="DayZ" instance={inst.name} status={label()} needsSync={mods()?.needsSync}
+      <Header instance={inst.name} status={label()} needsSync={mods()?.needsSync}
         updateCount={mods()?.updateCount} busy={store.busyOf(inst)} />
-      <box flexDirection="row" flexGrow={1} padding={1} gap={2}>
-        <box border borderStyle="rounded" borderColor={theme.accent} title=" Menu " width={MENU_WIDTH} flexShrink={0}>
+      <box flexDirection="row" flexGrow={1} paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} gap={2}>
+        <Panel accent={theme.accent} width={MENU_WIDTH} flexShrink={0} paddingY={1}>
           <Menu state={menu} />
-        </box>
+        </Panel>
         <box flexDirection="column" flexGrow={1} gap={1}>
-          <box border borderStyle="rounded" borderColor={theme.border} title=" Server " flexDirection="column"
-            paddingLeft={1} paddingRight={1} flexShrink={0}>
-            <InfoRow label="Status" value={label()} color={statusColor(label())} />
-            <InfoRow label="Docker" value={status().text || "no container yet"} />
-            <InfoRow label="Name" value={details()?.hostname ?? "-"} />
-            <InfoRow label="Ports" value={`${portsText(inst)} (${inst.hostNetwork ? "host" : "bridge"} network)`} />
-            <InfoRow label="Mods" value={mods() ? `${mods()!.enabled} enabled, ${mods()!.mods.length} listed` : "-"} />
-          </box>
-          <box border borderStyle="rounded" borderColor={theme.border} title=" Output " flexGrow={1}>
-            <scrollbox stickyScroll stickyStart="bottom" flexGrow={1} paddingLeft={1}>
+          <Show when={!wide()}>
+            <Panel flexShrink={0} gap={0}>
+              <InfoRow label="Status" value={label().toLowerCase()} color={statusColor(label())} />
+              <InfoRow label="Name" value={details()?.hostname ?? "-"} />
+              <InfoRow label="Ports" value={`${portsText(inst)}  ${network()}`} />
+              <InfoRow label="Mods" value={modText()} color={mods()?.needsSync ? theme.warn : undefined} />
+            </Panel>
+          </Show>
+          <Panel title="Output" hint={store.busyOf(inst) ? `${store.busyOf(inst)}...` : ""} flexGrow={1} flexShrink={1}>
+            <scrollbox scrollbarOptions={SCROLLBAR} stickyScroll stickyStart="bottom" flexGrow={1}>
               <Show when={store.logOf(inst).length > 0}
-                fallback={<text fg={theme.dim}>Output of start, stop and restart shows up here.</text>}>
-                <For each={store.logOf(inst)}>{(line) => <text fg={theme.text}>{line}</text>}</For>
+                fallback={<text fg={theme.faint}>Output of start, stop and restart shows up here.</text>}>
+                <For each={store.logOf(inst)}>{(line) => <text fg={theme.dim}>{line}</text>}</For>
               </Show>
             </scrollbox>
-          </box>
+          </Panel>
         </box>
+        <Show when={wide()}>
+          <Panel width={SIDEBAR_WIDTH} flexShrink={0} gap={1}>
+            {serverInfo()}
+          </Panel>
+        </Show>
       </box>
       <KeyBar keys={[
-        { key: "Enter", label: "run" },
-        { key: "Esc", label: "instances" },
+        { key: "enter", label: "run" },
+        { key: "esc", label: "instances" },
         { key: "q", label: "quit" },
       ]} />
     </box>

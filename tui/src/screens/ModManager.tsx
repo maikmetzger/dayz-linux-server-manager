@@ -10,52 +10,55 @@ import { syncText, type ModListState, type ModRow } from "../domain/modservice"
 import { useApp } from "../app/context"
 import { Header } from "../ui/Header"
 import { KeyBar } from "../ui/KeyBar"
+import { Panel } from "../ui/Panel"
 import { Table, type Cell, type Column } from "../ui/Table"
 import { useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
-import { theme } from "../ui/theme"
+import { SCROLLBAR, theme } from "../ui/theme"
 
 const OUTPUT_LINES = 200 // kept lines of sync output, older ones scroll away
 const WORKSHOP_ID = /^\d+$/
+const OUTPUT_HEIGHT = 10 // rows of the output panel: padding, title, gap and 6 lines
 
 const COLUMNS: Column[] = [
-  { title: "St", width: 3 },
-  { title: "Type", width: 6 },
+  { title: "", width: 2 },
+  { title: "Type", width: 8 },
   { title: "Mod name", grow: 1 },
   { title: "ID", width: 11 },
   { title: "Workshop", width: 17 }, // "YYYY-MM-DD HH:MM" plus gap
   { title: "Synced", width: 17 },
 ]
 
-const TYPE_SHORT: Record<ModType, string> = { both: "C+S", client: "Cli", server: "Srv", disabled: "Off" }
-const TYPE_LABEL: Record<ModType, string> = { both: "Client+Server", client: "Client", server: "Server", disabled: "Disabled" }
+const TYPE_SHORT: Record<ModType, string> = { both: "both", client: "client", server: "server", disabled: "off" }
+const TYPE_LABEL: Record<ModType, string> = { both: "Client + Server", client: "Client", server: "Server", disabled: "Disabled" }
+const TYPE_COLOR: Record<ModType, string> = { both: theme.text, client: theme.client, server: theme.server, disabled: theme.faint }
 
-/** Colour of a whole row, same rules as _mod_manager_draw_row_plain. */
+/** Colour of the name, same rules as _mod_manager_draw_row_plain. */
 export function rowColor(row: ModRow): string {
-  if (row.type === "disabled") return theme.dim
+  if (row.type === "disabled") return theme.faint
   if (row.reason.includes("M") || row.reason.includes("D")) return theme.warn
   if (row.hasUpdate || row.warning || row.pending) return theme.warn
   return theme.text
 }
 
-/** Status column: x disabled, ! warning, + enabled (ASCII first). */
+/** Status column: hollow dot disabled, yellow dot warning, green dot enabled. */
 export function statusIcon(row: ModRow): Cell {
-  if (row.type === "disabled") return { text: "x", color: theme.error }
-  if (row.warning) return { text: "!", color: theme.warn }
-  return { text: "+", color: theme.ok }
+  if (row.type === "disabled") return { text: "○", color: theme.faint }
+  if (row.warning) return { text: "●", color: theme.warn }
+  return { text: "●", color: theme.ok }
 }
 
 export function modCells(row: ModRow): Cell[] {
-  const color = rowColor(row)
   const synced = syncText(row)
   const missing = synced.startsWith("MISSING")
+  const off = row.type === "disabled"
   return [
     statusIcon(row),
-    { text: TYPE_SHORT[row.type], color: row.type === "disabled" ? theme.error : color },
-    { text: row.name, color },
-    { text: row.id, color: theme.dim },
-    { text: row.wsDate, color: row.hasUpdate ? theme.warn : color },
-    { text: synced, color: missing ? theme.error : row.hasUpdate ? theme.warn : theme.dim },
+    { text: TYPE_SHORT[row.type], color: TYPE_COLOR[row.type] },
+    { text: row.name, color: rowColor(row) },
+    { text: row.id, color: off ? theme.faint : theme.dim },
+    { text: row.wsDate, color: row.hasUpdate ? theme.warn : off ? theme.faint : theme.dim },
+    { text: synced, color: missing ? theme.error : row.hasUpdate ? theme.warn : off ? theme.faint : theme.dim },
   ]
 }
 
@@ -139,7 +142,7 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
     if (await service.add(modId)) {
       await reload(modId)
       await lookupNames()
-      await overlay.alert("Mod added", `Added mod ${current()?.name ?? modId} as [Client].`)
+      overlay.toast("Mod added", `Added mod ${current()?.name ?? modId} as [Client].`)
     }
   }
 
@@ -154,7 +157,7 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
     if (linked) await app.openLegacy("ce-cleanup", inst, row.id)
     const keys = await service.remove(row.id)
     await reload()
-    await overlay.alert("Mod removed", `Removed: ${row.name} (${keys} key${keys === 1 ? "" : "s"} deleted)`)
+    overlay.toast("Mod removed", `Removed: ${row.name} (${keys} key${keys === 1 ? "" : "s"} deleted)`)
   }
 
   async function sync() {
@@ -165,6 +168,7 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
     const updates = await service.checkUpdates(rows())
     if (updates === null) append("Steam not reachable, update check skipped.")
     await reload(current()?.id)
+    if (res.code === 0) overlay.toast("Sync done", updates ? `${updates} mod update${updates > 1 ? "s" : ""} available.` : "Mods are in the server.")
     const fresh = await service.ceFiles(true)
     if (fresh.length > 0 && (await overlay.confirm("New CE files",
       `${fresh.length} new CE file${fresh.length === 1 ? "" : "s"} found. Link them now? (classic)`, "Link"))) {
@@ -218,43 +222,44 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
   return (
     <box flexDirection="column" flexGrow={1}>
       <Header title="Mod Manager" instance={inst.name} status={status()} needsSync={state().dirty} busy={busy() || undefined} />
-      <box flexDirection="column" flexGrow={1} padding={1} gap={1}>
-        <box border borderStyle="rounded" borderColor={theme.accent} flexShrink={1}
-          title={` Mods: ${enabledCount()} enabled, ${rows().length} listed `}>
+      <box flexDirection="column" flexGrow={1} paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} gap={1}>
+        <Panel title="Mods" hint={`${enabledCount()} enabled · ${rows().length} listed`} accent={theme.accent} flexShrink={1}>
           <Table columns={COLUMNS} rows={rows().map(modCells)} selected={rows().length ? selected() : undefined} shrink
             emptyText={loading() ? "Loading..." : "No mods. Press a to add one."} />
-        </box>
-        <box flexDirection="row" height={1} flexShrink={0} paddingLeft={1} gap={2}>
-          <Show when={current()} fallback={<text fg={theme.dim}>-</text>}>
+        </Panel>
+        <box flexDirection="row" height={1} flexShrink={0} paddingLeft={2}>
+          <Show when={current()}>
             {(row) => (
               <text wrapMode="none" truncate>
-                <span style={{ fg: theme.dim }}>{TYPE_LABEL[row().type]}</span>
+                <span style={{ fg: TYPE_COLOR[row().type] }}>{TYPE_LABEL[row().type]}</span>
+                <span style={{ fg: theme.faint }}>{`  ·  ${row().id}`}</span>
                 <Show when={row().warning}>
-                  {(warning) => <span style={{ fg: theme.warn }}>{"  WARN: "}{warning()}</span>}
+                  {(warning) => <span style={{ fg: theme.warn }}>{"  ·  ▲ "}{warning()}</span>}
                 </Show>
                 <Show when={!row().warning && row().hasUpdate}>
-                  <span style={{ fg: theme.warn }}>  Update available, press s to sync</span>
+                  <span style={{ fg: theme.warn }}>{"  ·  update available, press s to sync"}</span>
                 </Show>
               </text>
             )}
           </Show>
         </box>
         <Show when={output().length > 0}>
-          <box border borderStyle="rounded" borderColor={theme.border} title=" Output " height={10} flexShrink={0}>
-            <scrollbox stickyScroll stickyStart="bottom" flexGrow={1} paddingLeft={1}>
-              <For each={output()}>{(line) => <text fg={theme.text} wrapMode="none">{line}</text>}</For>
+          <Panel title="Output" hint={busy() ? `${busy()}...` : "done"} height={OUTPUT_HEIGHT} flexShrink={0} gap={1}>
+            <scrollbox scrollbarOptions={SCROLLBAR} stickyScroll stickyStart="bottom" flexGrow={1}>
+              <For each={output()}>{(line) => <text fg={theme.dim} wrapMode="none">{line}</text>}</For>
             </scrollbox>
-          </box>
+          </Panel>
         </Show>
+        <box flexGrow={1} />
       </box>
       <KeyBar keys={[
-        { key: "Enter", label: "type" },
+        { key: "enter", label: "type" },
         { key: "u/d", label: "move" },
         { key: "a", label: "add" },
         { key: "r", label: "remove" },
-        { key: state().dirty ? "s!" : "s", label: "sync" },
+        { key: "s", label: state().dirty ? "sync now" : "sync", color: state().dirty ? theme.warn : undefined },
         { key: "f", label: "fix" },
-        { key: "Space", label: "info" },
+        { key: "space", label: "info" },
         { key: "q", label: "back" },
       ]} />
     </box>

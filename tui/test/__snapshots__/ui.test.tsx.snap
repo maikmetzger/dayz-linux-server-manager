@@ -1,17 +1,17 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`menu, header and table snapshot 1`] = `
-" D...ha  restart... [SYNC NEEDED] * RUNNING 
- > Start server                             
-────────────────────────────────────────────
-   Mod Manager [SYNC NEEDED]                
-   Disabled                                 
+"                                            
+      restart...   SYNC NEEDED   ● running  
+▎ Start server                              
+                                            
+  Mod Manager                 [SYNC NEEDED] 
+  Disabled                                  
                                             
                                             
                                             
- Name                             Status    
-────────────────────────────────────────────
- alpha                            RUNNING   
- a-very-long-in...ame-that-is-cut STOPPED   
+  Name                            Status    
+  alpha                           RUNNING   
+▎ a-very-long-in...me-that-is-cut STOPPED   
 "
 `;

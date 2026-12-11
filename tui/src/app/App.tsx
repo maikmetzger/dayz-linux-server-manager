@@ -2,6 +2,7 @@
 import { createSignal, Match, onCleanup, onMount, Switch } from "solid-js"
 import type { Instance } from "../domain/instances"
 import { KeyProvider } from "../ui/keys"
+import { theme } from "../ui/theme"
 import { OverlayProvider } from "../ui/overlay"
 import { InstanceSelect } from "../screens/InstanceSelect"
 import { MainMenu } from "../screens/MainMenu"
@@ -50,7 +51,7 @@ export function App(props: { deps: AppDeps }) {
     <AppProvider value={props.deps}>
       <KeyProvider>
         <OverlayProvider>
-          <box flexDirection="column" width="100%" height="100%">
+          <box flexDirection="column" width="100%" height="100%" backgroundColor={theme.background}>
             <Screens />
           </box>
         </OverlayProvider>

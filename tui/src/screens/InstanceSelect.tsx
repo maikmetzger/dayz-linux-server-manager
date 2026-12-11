@@ -1,15 +1,21 @@
 // First screen: all instances with their live container status.
 import { createMemo, Show } from "solid-js"
+import { useTerminalDimensions } from "@opentui/solid"
 import { statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import { useApp } from "../app/context"
-import { Header } from "../ui/Header"
 import { KeyBar } from "../ui/KeyBar"
+import { Logo, LOGO_HEIGHT, LOGO_WIDTH } from "../ui/Logo"
+import { Panel } from "../ui/Panel"
 import { createMenuState, type MenuItem } from "../ui/Menu"
 import { Table, type Cell, type Column } from "../ui/Table"
 import { useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
 import { statusColor, statusDot, theme } from "../ui/theme"
+
+const LIST_WIDTH = 96 // columns of the instance panel on wide terminals
+const LIST_ROWS_MIN = 6 // the logo goes away before the list gets shorter than this
+const EXTRAS_HEIGHT = 18 // rows the panel frame, key hints, tip and footer take besides the instance rows
 
 const COLUMNS: Column[] = [
   { title: "", width: 2 },
@@ -66,25 +72,53 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
     }
   })
 
+  const dims = useTerminalDimensions()
+  const showLogo = () => dims().width >= LOGO_WIDTH + 4 && dims().height >= LOGO_HEIGHT + store.instances().length + LIST_ROWS_MIN + 8
+  const count = () => store.instances().length
+  // tip and footer only when the list still fits completely; the list comes first
+  const roomy = () => dims().height >= count() + EXTRAS_HEIGHT
+  const running = () => store.instances().filter((i) => statusLabel(store.statusOf(i)) === "RUNNING").length
+
   return (
-    <box flexDirection="column" flexGrow={1}>
-      <Header title="DayZ Server Manager" />
-      <box flexDirection="column" flexGrow={1} padding={1} gap={1}>
-        <Show when={store.dockerError()}>
-          {(error) => <text fg={theme.error} wrapMode="word">Docker is not reachable: {error()}</text>}
-        </Show>
-        <box border borderStyle="rounded" borderColor={theme.accent} title=" Instances " flexDirection="column">
-          <Table columns={COLUMNS} rows={rows()} selected={menu.selected()}
+    <box flexDirection="column" flexGrow={1} alignItems="center" paddingLeft={2} paddingRight={2}>
+      <box flexGrow={1} minHeight={1} />
+      <Show when={showLogo()}>
+        <Logo />
+        <box height={2} flexShrink={0} />
+      </Show>
+      <box flexDirection="column" width="100%" maxWidth={LIST_WIDTH} flexShrink={1} gap={1}>
+        <Panel title="Instances" hint={store.loaded() ? `${running()} of ${count()} running` : ""} accent={theme.accent} flexShrink={1}>
+          <Table columns={COLUMNS} rows={rows()} selected={menu.selected()} shrink
             emptyText={store.loaded() ? "No instances yet. Press i to create one." : "Loading..."} />
+        </Panel>
+        <box flexDirection="row" flexShrink={0}>
+          <box flexGrow={1} />
+          <KeyBar inset keys={[
+            { key: "enter", label: "open" },
+            { key: "i", label: "install/manage" },
+            { key: "r", label: "reload" },
+            { key: "?", label: "help" },
+            { key: "q", label: "quit" },
+          ]} />
         </box>
+        <Show when={store.dockerError()} fallback={
+          <Show when={roomy()}>
+            <text wrapMode="word" flexShrink={0}>
+              <span style={{ fg: theme.warn }}>● Tip </span>
+              <span style={{ fg: theme.dim }}>The status updates live from Docker; servers keep running after you quit.</span>
+            </text>
+          </Show>
+        }>
+          {(error) => <text fg={theme.error} wrapMode="word" flexShrink={0}>● Docker is not reachable: {error()}</text>}
+        </Show>
       </box>
-      <KeyBar keys={[
-        { key: "Enter", label: "open" },
-        { key: "i", label: "install/manage" },
-        { key: "r", label: "reload" },
-        { key: "?", label: "help" },
-        { key: "q", label: "quit" },
-      ]} />
+      <box flexGrow={1} minHeight={1} />
+      <Show when={roomy()}>
+        <box flexDirection="row" width="100%" height={1} flexShrink={0} marginBottom={1}>
+          <box flexGrow={1} />
+          <text fg={theme.faint} wrapMode="none">new UI preview</text>
+        </box>
+      </Show>
     </box>
   )
 }

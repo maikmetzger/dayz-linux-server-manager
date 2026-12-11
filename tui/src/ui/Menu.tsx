@@ -3,7 +3,7 @@
 import { createEffect, createSignal, For, Show } from "solid-js"
 import type { KeyEvent, ScrollBoxRenderable } from "@opentui/core"
 import { clampSelection, firstSelectable, lastSelectable, moveSelection, type Selectable } from "./nav"
-import { theme } from "./theme"
+import { BAR, SCROLLBAR, theme } from "./theme"
 
 export type MenuItem = Selectable & {
   id: string
@@ -46,7 +46,8 @@ export function createMenuState(items: () => MenuItem[], onSelect: (item: MenuIt
 
 const rowId = (item: MenuItem) => `menu-row-${item.id}`
 
-/** Scrolls when the terminal is too short for all entries; the selected entry stays visible. */
+/** Scrolls when the terminal is too short for all entries; the selected entry stays visible.
+ * Separators are a blank line, the selected entry gets the tinted background and the accent bar. */
 export function Menu(props: { state: MenuState }) {
   let scroll: ScrollBoxRenderable | undefined
   createEffect(() => {
@@ -54,19 +55,22 @@ export function Menu(props: { state: MenuState }) {
     if (scroll && item) scroll.scrollChildIntoView(rowId(item))
   })
   return (
-    <scrollbox ref={scroll} flexGrow={0} flexShrink={1}>
+    <scrollbox scrollbarOptions={SCROLLBAR} ref={scroll} flexGrow={0} flexShrink={1}>
       <For each={props.state.items()}>
         {(item, index) => {
           const isSelected = () => index() === props.state.selected()
+          const labelColor = () => (isSelected() ? theme.selectedFg : item.disabled ? theme.faint : theme.text)
           return (
-            <Show when={!item.separator} fallback={<box height={1} border={["top"]} borderColor={theme.border} />}>
-              <box id={rowId(item)} flexDirection="row" height={1} paddingLeft={1} paddingRight={1}
+            <Show when={!item.separator} fallback={<box height={1} />}>
+              <box id={rowId(item)} flexDirection="row" height={1} paddingRight={1}
                 backgroundColor={isSelected() ? theme.selectedBg : undefined}>
-                <text fg={isSelected() ? theme.selectedFg : item.disabled ? theme.dim : theme.text}>
-                  {(isSelected() ? "> " : "  ") + item.label}
+                <text fg={theme.accent} width={2} flexShrink={0}>{isSelected() ? BAR : " "}</text>
+                <text fg={labelColor()} wrapMode="none" truncate flexShrink={1}>
+                  {isSelected() ? <strong>{item.label}</strong> : item.label}
                 </text>
+                <box flexGrow={1} />
                 <Show when={item.tag}>
-                  <text fg={isSelected() ? theme.selectedFg : item.tagColor ?? theme.dim}>{" " + item.tag}</text>
+                  <text fg={item.tagColor ?? theme.faint} wrapMode="none" flexShrink={0}>{" " + item.tag}</text>
                 </Show>
               </box>
             </Show>

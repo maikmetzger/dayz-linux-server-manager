@@ -82,12 +82,12 @@ test("mod manager snapshot", async () => {
 test("table shows types, dates, missing files and the warning of the selected mod", async () => {
   const t = await openMods(setup())
   const text = await frame(t)
-  expect(text).toMatch(/Cli\s+Community Framework\s+1559212036\s+2025-03-01 10:00/)
-  expect(text).toMatch(/Off\s+Community Online Tools\s+1564026768\s+-\s+MISSING FILE/)
-  expect(text).toMatch(/C\+S\s+DayZ-Expansion-Book.*MISSING LINK/)
-  expect(text).toContain("Mods: 3 enabled, 4 listed")
+  expect(text).toMatch(/client\s+Community Framework\s+1559212036\s+2025-03-01 10:00/)
+  expect(text).toMatch(/off\s+Community Online Tools\s+1564026768\s+-\s+MISSING FILE/)
+  expect(text).toMatch(/both\s+DayZ-Expansion-Book.*MISSING LINK/)
+  expect(text).toContain("3 enabled · 4 listed")
   for (let i = 0; i < 3; i++) await t.mockInput.pressArrow("down")
-  expect(await frame(t)).toContain("WARN: Missing dependency: Expansion-Core")
+  expect(await frame(t)).toContain("▲ Missing dependency: Expansion-Core")
 })
 
 test("unknown names are looked up at Steam and cached", async () => {
@@ -97,11 +97,11 @@ test("unknown names are looked up at Steam and cached", async () => {
 
 test("Enter cycles the type and marks the list for sync", async () => {
   const t = await openMods(setup())
-  expect(await frame(t)).not.toContain("[SYNC NEEDED]")
+  expect(await frame(t)).not.toContain("SYNC NEEDED")
   await t.mockInput.pressEnter() // CF: client -> server
   const text = await frame(t)
-  expect(text).toMatch(/Srv\s+Community Framework/)
-  expect(text).toContain("[SYNC NEEDED]")
+  expect(text).toMatch(/server\s+Community Framework/)
+  expect(text).toContain("SYNC NEEDED")
   expect(await modsTxt()).toBe(`# ${CF}\n${VPP}\n# ${COT}\n${EXP_BOOK}\n`)
   expect(await serverTxt()).toBe(`${EXP_BOOK}\n${CF}\n`)
   expect(await readFile(join(dir, "data", "config", ".pending_sync_mods"), "utf8")).toBe(`${CF}\n`)
@@ -177,7 +177,9 @@ test("details screen closed without adding leaves the list alone", async () => {
 test("r refuses a mod another enabled mod needs", async () => {
   const t = await openMods(setup())
   await t.mockInput.pressKey("r")
-  expect(await frame(t)).toContain("Cannot remove 'Community Framework': Required by 'VPPAdminTools'.")
+  // the dialog wraps the message: compare the text of its lines joined
+  const dialog = (await frame(t)).split("\n").map((l) => l.slice(l.lastIndexOf("▎") + 1).trim()).join(" ")
+  expect(dialog).toContain("Cannot remove 'Community Framework': Required by 'VPPAdminTools'.")
   expect(await modsTxt()).toContain(CF)
 })
 
@@ -218,7 +220,7 @@ test("s syncs in the container, streams the output and clears [SYNC NEEDED]", as
   const text = await frame(t)
   expect(text).toContain("$ bash -c /dayz/run.sh sync-mods; /dayz/run.sh sync-servermods")
   expect(text).toContain("Done.")
-  expect(text).not.toContain("[SYNC NEEDED]")
+  expect(text).not.toContain("SYNC NEEDED")
   expect(await exists("data/config/.needs_sync")).toBe(false)
   expect(await exists("data/state/update_cache.json")).toBe(true)
   const exec = app.runner.calls.find((c) => c.cmd[1] === "exec")
@@ -275,5 +277,5 @@ test("a long list scrolls and keeps the selected mod in view", async () => {
   const text = await frame(t)
   expect(text).toContain(ids[39])
   expect(text).not.toContain(ids[0])
-  expect(text).toContain("Enter type") // key bar still on screen
+  expect(text).toContain("enter type") // key bar still on screen
 })

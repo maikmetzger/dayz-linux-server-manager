@@ -37,13 +37,15 @@ export function Prompt(props: PromptProps) {
   })
 
   return (
-    <Overlay title={props.title} keys={[{ key: "Enter", label: "ok" }, { key: "Esc", label: "cancel" }]}>
-      <text fg={theme.text} wrapMode="word">{props.message}</text>
-      <box border borderStyle="single" borderColor={theme.border} height={3}>
-        <input focused={ready()} value={props.initial ?? ""} placeholder={props.placeholder ?? ""}
-          onInput={(v: string) => { setValue(v); setError(v.trim() ? props.validate?.(v.trim()) ?? "" : "") }} textColor={theme.text} />
+    <Overlay title={props.title} keys={[{ key: "enter", label: "ok" }, { key: "esc", label: "cancel" }]}>
+      <text fg={theme.dim} wrapMode="word">{props.message}</text>
+      <box backgroundColor={theme.element} height={1} paddingLeft={1} paddingRight={1} flexDirection="row">
+        <input focused={ready()} value={props.initial ?? ""} placeholder={props.placeholder ?? ""} flexGrow={1}
+          onInput={(v: string) => { setValue(v); setError(v.trim() ? props.validate?.(v.trim()) ?? "" : "") }}
+          textColor={theme.text} focusedTextColor={theme.text} backgroundColor={theme.element}
+          focusedBackgroundColor={theme.element} placeholderColor={theme.faint} cursorColor={theme.accent} />
       </box>
-      <text fg={theme.error}>{error()}</text>
+      <text fg={theme.error} height={1}>{error()}</text>
     </Overlay>
   )
 }
