@@ -268,7 +268,9 @@ Learned on the way:
    `screens/ModManager.tsx`. The mod details page and the CE file dialogs (link, cleanup) still
    open the classic screens: `server-manager.sh --action mod-info|ce-link|ce-cleanup --mod ID`,
    exit code 10 of `mod-info` means "add this mod".
-2. [ ] Logs (streaming, scrollable)
+2. [x] Logs (streaming, scrollable): `screens/Logs.tsx` with tabs for `docker logs -f` and the
+   profile folder; `screens/FileBrowser.tsx` (port of `lib/file_browser.sh`, logic in
+   `domain/files.ts`) is reused by later screens, `screens/LogPane.tsx` follows a log with a filter
 3. [ ] RCON console + player list (auto refresh)
 4. [ ] Workshop browser
 5. [ ] Server settings (with diff before save)

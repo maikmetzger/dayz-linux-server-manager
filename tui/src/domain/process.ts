@@ -17,10 +17,15 @@ export type StreamHandle = {
   done: Promise<number>
 }
 
+export type StreamOptions = {
+  /** Also report stderr lines (docker logs writes the server's stderr there). */
+  stderr?: boolean
+}
+
 export interface ProcessRunner {
   run(cmd: string[], opts?: RunOptions): Promise<RunResult>
-  /** Long running command (docker events), one callback per stdout line. */
-  stream(cmd: string[], onLine: (line: string) => void): StreamHandle
+  /** Long running command (docker events, logs), one callback per output line. */
+  stream(cmd: string[], onLine: (line: string) => void, opts?: StreamOptions): StreamHandle
 }
 
 /** Reads a byte stream to the end, reporting each complete line on the way. */
@@ -75,14 +80,15 @@ export const bunRunner: ProcessRunner = {
     return { code, stdout, stderr }
   },
 
-  stream(cmd, onLine) {
+  stream(cmd, onLine, opts = {}) {
     let proc: ReturnType<typeof Bun.spawn> | undefined
     try {
-      proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "ignore", stdin: "ignore" })
+      proc = Bun.spawn(cmd, { stdout: "pipe", stderr: opts.stderr ? "pipe" : "ignore", stdin: "ignore" })
     } catch {
       return { stop() {}, done: Promise.resolve(127) }
     }
     void readLines(proc.stdout as ReadableStream<Uint8Array>, onLine).catch(() => {})
+    if (opts.stderr) void readLines(proc.stderr as ReadableStream<Uint8Array>, onLine).catch(() => {})
     // done follows the process, not the pipe: a grandchild may keep the pipe open
     const spawned = proc
     return { stop: () => spawned.kill(), done: spawned.exited }

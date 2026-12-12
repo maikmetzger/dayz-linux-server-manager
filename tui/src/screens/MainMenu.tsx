@@ -6,6 +6,7 @@ import { isRunning, statusLabel, type ComposeAction } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import type { LegacyAction } from "../domain/legacy"
 import { useApp, type InstanceDetails } from "../app/context"
+import type { InstanceScreen } from "../app/App"
 import { useRoomy } from "../ui/Edge"
 import { useScreenSize } from "../ui/size"
 import { Header } from "../ui/Header"
@@ -23,6 +24,8 @@ const SIDE_SPACE = 3 // columns: screen padding left and right, gap after the me
 const CLASSIC = "classic"
 
 const COMPOSE_ACTIONS: ComposeAction[] = ["start", "stop", "restart"]
+/** Entries with a native screen; every other id is a classic Bash screen. */
+const NATIVE: InstanceScreen[] = ["mods", "logs"]
 
 /** Menu entries; the ids of classic entries are the action keys of server-manager.sh. */
 export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] {
@@ -47,7 +50,7 @@ export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] 
     classic("admin", "Admin tools"),
     separator("s3"),
     classic("console", "RCON console"),
-    classic("logs", "View logs"),
+    { id: "logs", label: "View logs" },
     classic("shell", "Enter shell"),
     separator("s4"),
     classic("update", "Update server"),
@@ -65,7 +68,7 @@ function InfoRow(props: { label: string; value: string; color?: string }) {
   )
 }
 
-export function MainMenu(props: { instance: Instance; onBack: () => void; onOpenMods: () => void }) {
+export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen: (screen: InstanceScreen) => void }) {
   const app = useApp()
   const overlay = useOverlay()
   const store = app.store
@@ -107,7 +110,7 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
 
   const menu = createMenuState(items, (item) => {
     if (item.id === "back") return props.onBack()
-    if (item.id === "mods") return props.onOpenMods()
+    if (NATIVE.includes(item.id as InstanceScreen)) return props.onOpen(item.id as InstanceScreen)
     if (COMPOSE_ACTIONS.includes(item.id as ComposeAction)) return void runCompose(item.id as ComposeAction)
     void openClassic(item.id as LegacyAction)
   })

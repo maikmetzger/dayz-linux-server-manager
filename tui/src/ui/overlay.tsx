@@ -3,6 +3,7 @@
 // note above the key bar, bottom right, that goes away by itself or on a click
 // and takes no keys.
 import { createContext, createSignal, For, Match, onCleanup, Switch, useContext, type JSX } from "solid-js"
+import { Choice } from "./Choice"
 import { Confirm } from "./Confirm"
 import { Dialog, kindColor, type DialogKind } from "./Dialog"
 import { Panel } from "./Panel"
@@ -19,6 +20,7 @@ type Request =
   | { type: "alert"; title: string; message: string; kind: DialogKind; done: () => void }
   | { type: "confirm"; title: string; message: string; yesLabel?: string; done: (yes: boolean) => void }
   | { type: "prompt"; title: string; message: string; options: PromptOptions; done: (value: string | null) => void }
+  | { type: "choose"; title: string; message: string; options: string[]; done: (index: number | null) => void }
 
 export type PromptOptions = { initial?: string; placeholder?: string; validate?: (value: string) => string | null }
 
@@ -27,6 +29,8 @@ export type OverlayApi = {
   confirm(title: string, message: string, yesLabel?: string): Promise<boolean>
   /** Text input; null when cancelled. */
   prompt(title: string, message: string, options?: PromptOptions): Promise<string | null>
+  /** One of a few options; the index, null when cancelled. */
+  choose(title: string, message: string, options: string[]): Promise<number | null>
   /** Short feedback that needs no answer (success messages). */
   toast(title: string, message?: string, kind?: DialogKind): void
   isOpen(): boolean
@@ -51,6 +55,8 @@ export function OverlayProvider(props: { children: JSX.Element }) {
       new Promise((resolve) => push({ type: "confirm", title, message, yesLabel, done: resolve })),
     prompt: (title, message, options = {}) =>
       new Promise((resolve) => push({ type: "prompt", title, message, options, done: resolve })),
+    choose: (title, message, options) =>
+      new Promise((resolve) => push({ type: "choose", title, message, options, done: resolve })),
     toast: (title, message = "", kind = "success") => {
       const id = nextToast++
       setToasts((list) => [...list, { id, title, message, kind }].slice(-TOAST_MAX))
@@ -94,6 +100,12 @@ export function OverlayProvider(props: { children: JSX.Element }) {
           {(request) => (
             <Prompt title={request.title} message={request.message} {...request.options}
               onAnswer={(value) => { finish(); request.done(value) }} />
+          )}
+        </Match>
+        <Match when={top()?.type === "choose" && (top() as Extract<Request, { type: "choose" }>)} keyed>
+          {(request) => (
+            <Choice title={request.title} message={request.message} options={request.options}
+              onAnswer={(index) => { finish(); request.done(index) }} />
           )}
         </Match>
       </Switch>

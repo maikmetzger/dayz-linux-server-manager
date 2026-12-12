@@ -37,7 +37,7 @@ exports[`main menu snapshot with sync flag and server name 1`] = `
      Admin tools         classic                                                          
                                                                                           
      RCON console        classic                                                          
-     View logs           classic                                                          
+     View logs                                                                            
      Enter shell         classic                                                          
                                                                                           
      Update server       classic                                                          

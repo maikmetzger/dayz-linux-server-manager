@@ -25,6 +25,11 @@ function quit(): never {
 }
 
 const deps: AppDeps = {
+  runner: bunRunner,
+  docker,
+  python,
+  paths,
+  openTerminal: (cmd) => runLegacyScreen(renderer, cmd),
   store: createManagerStore({ docker, scanInstances: () => scanInstances(paths.serversRoot) }),
   async loadDetails(inst) {
     const [mods, hostname] = await Promise.all([

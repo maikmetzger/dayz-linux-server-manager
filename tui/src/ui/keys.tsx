@@ -6,7 +6,10 @@ import { createContext, onCleanup, useContext, type JSX } from "solid-js"
 import { useKeyboard } from "@opentui/solid"
 import type { KeyEvent } from "@opentui/core"
 
-export type KeyHandler = (key: KeyEvent) => void
+/** A handler returns PASS to hand the key to the layer below (tabs inside a screen). */
+export const PASS = Symbol("pass")
+
+export type KeyHandler = (key: KeyEvent) => unknown
 
 type KeyStack = KeyHandler[]
 
@@ -21,9 +24,15 @@ export function syntheticKey(name: string): KeyEvent {
 
 const KeyContext = createContext<KeyStack>()
 
+function dispatch(stack: KeyStack, key: KeyEvent) {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (stack[i]!(key) !== PASS) return
+  }
+}
+
 export function KeyProvider(props: { children: JSX.Element }) {
   const stack: KeyStack = []
-  useKeyboard((key) => stack.at(-1)?.(key))
+  useKeyboard((key) => dispatch(stack, key))
   return <KeyContext.Provider value={stack}>{props.children}</KeyContext.Provider>
 }
 
@@ -31,7 +40,7 @@ export function KeyProvider(props: { children: JSX.Element }) {
 export function usePressKey(): (name: string) => void {
   const stack = useContext(KeyContext)
   if (!stack) throw new Error("usePressKey needs a KeyProvider")
-  return (name) => stack.at(-1)?.(syntheticKey(name))
+  return (name) => dispatch(stack, syntheticKey(name))
 }
 
 /** Registers a key layer for the lifetime of the calling component. */

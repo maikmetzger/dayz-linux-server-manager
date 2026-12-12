@@ -47,8 +47,16 @@ export class FakeRunner implements ProcessRunner {
     return { code: 0, stdout: "", stderr: "" }
   }
 
+  /** Lines a `docker logs` or `tail` stream sends right away, by the command's first two words. */
+  streamOutput: Record<string, string[]> = {}
+
   stream(cmd: string[], onLine: (line: string) => void): StreamHandle {
     this.calls.push({ cmd })
+    const scripted = this.streamOutput[`${cmd[0]?.split("/").at(-1)} ${cmd[1]}`] ?? this.streamOutput[cmd[0]?.split("/").at(-1) ?? ""]
+    if (scripted) {
+      queueMicrotask(() => scripted.forEach(onLine))
+      return { stop() {}, done: new Promise<number>(() => {}) }
+    }
     const listeners = cmd[1] === "stats" ? this.statsListeners : this.eventListeners
     listeners.push(onLine)
     let finish!: (code: number) => void
@@ -111,6 +119,10 @@ export type FakeApp = {
   /** Steam answers for mod names: id -> title. */
   steamNames: Record<string, string>
   quits: number
+  /** Commands handed the terminal (nano, docker exec -it). */
+  terminal: string[][]
+  /** Exit code of the next terminal commands. */
+  terminalCode: number
 }
 
 export type FakeAppOptions = { nameCacheFile?: string; rulesFile?: string }
@@ -125,9 +137,22 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
     legacyCodes: {},
     steamNames: {},
     quits: 0,
+    terminal: [],
+    terminalCode: 0,
     deps: undefined as unknown as AppDeps,
   }
   fake.deps = {
+    runner,
+    docker,
+    python,
+    paths: {
+      appDir: "/app", libDir: "/app/lib", serversRoot: "/servers", managerData: "/app/data",
+      modNameCache: options.nameCacheFile ?? "/app/data/names", rulesFile: options.rulesFile ?? "/app/data/rules.json",
+    },
+    openTerminal: async (cmd) => {
+      fake.terminal.push(cmd)
+      return fake.terminalCode
+    },
     store: createManagerStore({
       docker,
       scanInstances: async () => instances,

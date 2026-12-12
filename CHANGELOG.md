@@ -14,6 +14,7 @@
 - `server-manager.sh --action mod-info|ce-link|ce-cleanup --mod ID` for the mod screens the new UI still borrows
 - New UI look in an own DayZ style: neutral dark surfaces with a red accent, title strips instead of frames, HUD header with a DAYZ badge, key chips at the bottom, stencil DAYZ logo on the start screen, server info next to the actions, dialogs on a dimmed screen, toasts for success messages
 - New UI: dashboard cards in the main menu (live CPU and memory with history graphs, uptime, mods), mouse support (hover, click, key chips, buttons), half row edges that make panels and buttons look like blocks
+- New UI: native Logs screen (live container log with filter, server log file browser with follow, edit via nano with backup, new, delete, restore)
 
 ### Changed
 - `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container
