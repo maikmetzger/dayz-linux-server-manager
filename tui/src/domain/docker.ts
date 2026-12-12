@@ -113,6 +113,16 @@ export class Docker {
     })
   }
 
+  /** Updates the game files inside the running server (same as _update_server). */
+  updateServer(container: string, onLine: (line: string) => void): Promise<RunResult> {
+    return this.exec(container, ["/dayz/run.sh", "update-server"], onLine)
+  }
+
+  /** Interactive shell command for the terminal hand-off. */
+  shellCommand(container: string): string[] {
+    return [this.bin, "exec", "-it", container, "/bin/bash"]
+  }
+
   /** Calls onChange with the container name for every container event of a DayZ container. */
   watchEvents(onChange: (name: string) => void): StreamHandle {
     const cmd = [this.bin, "events", "--filter", "type=container", "--format", "{{.Actor.Attributes.name}}"]

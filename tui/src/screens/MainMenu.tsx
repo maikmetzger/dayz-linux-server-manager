@@ -51,9 +51,9 @@ export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] 
     separator("s3"),
     classic("console", "RCON console"),
     { id: "logs", label: "View logs" },
-    classic("shell", "Enter shell"),
+    { id: "shell", label: "Enter shell" },
     separator("s4"),
-    classic("update", "Update server"),
+    { id: "update", label: "Update server" },
     separator("s5"),
     { id: "back", label: "Switch instance" },
   ]
@@ -103,6 +103,27 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
     }
   }
 
+  /** Shell and update need the server running, like the Bash menu checks. */
+  async function requireRunning(what: string): Promise<boolean> {
+    if (isRunning(status())) return true
+    await overlay.alert("Not running", `The server must be running to ${what}.`)
+    return false
+  }
+
+  async function openShell() {
+    if (!(await requireRunning("open a shell"))) return
+    await app.openTerminal(app.docker.shellCommand(inst.container))
+    await store.refreshStatuses()
+  }
+
+  async function updateServer() {
+    if (!(await requireRunning("update it"))) return
+    if (store.busyOf(inst)) return void overlay.alert("Please wait", `${inst.name}: ${store.busyOf(inst)} is still running.`)
+    const ok = await store.runTask(inst, "update", (onLine) => app.docker.updateServer(inst.container, onLine))
+    if (ok) overlay.toast("Server updated", "The game files are up to date.")
+    else await overlay.alert("Update failed", store.logOf(inst).slice(-6).join("\n") || "No output.", "error")
+  }
+
   async function openClassic(action: LegacyAction) {
     await app.openLegacy(action, inst)
     await Promise.all([loadDetails(), store.refreshStatuses()])
@@ -112,6 +133,8 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
     if (item.id === "back") return props.onBack()
     if (NATIVE.includes(item.id as InstanceScreen)) return props.onOpen(item.id as InstanceScreen)
     if (COMPOSE_ACTIONS.includes(item.id as ComposeAction)) return void runCompose(item.id as ComposeAction)
+    if (item.id === "shell") return void openShell()
+    if (item.id === "update") return void updateServer()
     void openClassic(item.id as LegacyAction)
   })
 
@@ -153,7 +176,7 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
           <Panel title="Output" hint={store.busyOf(inst) ? `${store.busyOf(inst)}...` : ""} flexGrow={1} flexShrink={1}>
             <scrollbox scrollbarOptions={SCROLLBAR} stickyScroll stickyStart="bottom" flexGrow={1}>
               <Show when={store.logOf(inst).length > 0}
-                fallback={<text fg={theme.faint}>Output of start, stop and restart shows up here.</text>}>
+                fallback={<text fg={theme.faint}>Output of start, stop, restart and update shows up here.</text>}>
                 <For each={store.logOf(inst)}>{(line) => <text fg={theme.dim}>{line}</text>}</For>
               </Show>
             </scrollbox>

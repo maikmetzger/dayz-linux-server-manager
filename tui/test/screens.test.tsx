@@ -191,3 +191,36 @@ test("no stats stream while the server is stopped", async () => {
   expect(await frame(t)).toContain("server stopped")
   expect(app.runner.statsStreams()).toBe(0)
 })
+
+async function chooseEntry(t: Setup, label: string) {
+  const text = await frame(t)
+  const at = find(text, label)
+  await t.mockMouse.click(at.x, at.y)
+  await tick(30)
+}
+
+test("enter shell hands the terminal to docker exec, only while running", async () => {
+  const app = twoInstances()
+  const t = await start(app)
+  await t.mockInput.pressEnter()
+  await chooseEntry(t, "Enter shell")
+  expect(app.terminal).toEqual([["docker", "exec", "-it", "dayz-alpha", "/bin/bash"]])
+  app.runner.psText = ALPHA_DOWN
+  app.runner.emit("dayz-alpha")
+  await chooseEntry(t, "Enter shell")
+  expect(await frame(t)).toContain("must be running to open a shell")
+  expect(app.terminal).toHaveLength(1)
+})
+
+test("update server streams run.sh update-server into the output", async () => {
+  const app = twoInstances()
+  app.runner.execOutput = ["[update] steamcmd: app 223350 up to date"]
+  const t = await start(app)
+  await t.mockInput.pressEnter()
+  await chooseEntry(t, "Update server")
+  const text = await frame(t)
+  expect(text).toContain("app 223350 up to date")
+  expect(text).toContain("SERVER UPDATED")
+  const exec = app.runner.calls.find((c) => c.cmd[1] === "exec")
+  expect(exec?.cmd).toEqual(["docker", "exec", "dayz-alpha", "/dayz/run.sh", "update-server"])
+})

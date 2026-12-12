@@ -3,7 +3,7 @@
 import { createSignal } from "solid-js"
 import { MISSING, type ComposeAction, type ContainerStatus, type Docker } from "../domain/docker"
 import type { Instance } from "../domain/instances"
-import type { StreamHandle } from "../domain/process"
+import type { RunResult, StreamHandle } from "../domain/process"
 
 export type StoreDeps = {
   docker: Docker
@@ -24,7 +24,8 @@ export function createManagerStore(deps: StoreDeps) {
   const [instances, setInstances] = createSignal<Instance[]>([])
   const [statuses, setStatuses] = createSignal<Map<string, ContainerStatus>>(new Map())
   const [dockerError, setDockerError] = createSignal("")
-  const [busy, setBusy] = createSignal<Record<string, ComposeAction>>({})
+  /** Running task per instance: a compose action or another long step ("update"). */
+  const [busy, setBusy] = createSignal<Record<string, string>>({})
   const [logs, setLogs] = createSignal<Record<string, string[]>>({})
   const [loaded, setLoaded] = createSignal(false)
 
@@ -51,7 +52,7 @@ export function createManagerStore(deps: StoreDeps) {
     setLogs((all) => ({ ...all, [name]: [...(all[name] ?? []), line].slice(-LOG_LIMIT) }))
   }
 
-  function setBusyFor(name: string, action: ComposeAction | undefined) {
+  function setBusyFor(name: string, action: string | undefined) {
     setBusy((all) => {
       const next = { ...all }
       if (action) next[name] = action
@@ -60,19 +61,25 @@ export function createManagerStore(deps: StoreDeps) {
     })
   }
 
-  /** Runs start/stop/restart; returns false when it failed or another action is still running. */
-  async function runAction(inst: Instance, action: ComposeAction): Promise<boolean> {
+  /** Runs a long step of one instance with its output in the instance log; false when it failed
+   *  or another step is still running. */
+  async function runTask(inst: Instance, label: string, step: (onLine: (line: string) => void) => Promise<RunResult>): Promise<boolean> {
     if (busyOf(inst)) return false
-    setBusyFor(inst.name, action)
+    setBusyFor(inst.name, label)
     setLogs((all) => ({ ...all, [inst.name]: [] }))
     try {
-      const res = await deps.docker.compose(inst.dir, action, (line) => appendLog(inst.name, line))
-      appendLog(inst.name, res.code === 0 ? `Done: ${action}` : `Failed: ${action} (exit ${res.code})`)
+      const res = await step((line) => appendLog(inst.name, line))
+      appendLog(inst.name, res.code === 0 ? `Done: ${label}` : `Failed: ${label} (exit ${res.code})`)
       return res.code === 0
     } finally {
       setBusyFor(inst.name, undefined)
       await refreshStatuses()
     }
+  }
+
+  /** Runs start/stop/restart; returns false when it failed or another action is still running. */
+  function runAction(inst: Instance, action: ComposeAction): Promise<boolean> {
+    return runTask(inst, action, (onLine) => deps.docker.compose(inst.dir, action, onLine))
   }
 
   /** Follows `docker events` until the returned function is called. */
@@ -106,5 +113,5 @@ export function createManagerStore(deps: StoreDeps) {
     }
   }
 
-  return { instances, statuses, dockerError, loaded, statusOf, logOf, busyOf, refresh, refreshStatuses, runAction, watch }
+  return { instances, statuses, dockerError, loaded, statusOf, logOf, busyOf, refresh, refreshStatuses, runAction, runTask, watch }
 }

@@ -30,17 +30,17 @@ exports[`main menu snapshot with sync flag and server name 1`] = `
      Wipe server data    classic                                                          
                                      ■ OUTPUT                                             
      Loot economy        classic                                                          
-     Server settings     classic      Output of start, stop and restart shows up here.    
-     RCON settings       classic                                                          
+     Server settings     classic      Output of start, stop, restart and update shows     
+     RCON settings       classic      up here.                                            
      Server control      classic                                                          
      Mod configs         classic                                                          
      Admin tools         classic                                                          
                                                                                           
      RCON console        classic                                                          
      View logs                                                                            
-     Enter shell         classic                                                          
+     Enter shell                                                                          
                                                                                           
-     Update server       classic                                                          
+     Update server                                                                        
                                                                                           
      Switch instance                                                                      
                                                                                           
