@@ -11,6 +11,7 @@ import { ModService } from "./domain/modservice"
 import { resolvePaths } from "./domain/paths"
 import { bunRunner } from "./domain/process"
 import { PythonBridge, readConfigValue } from "./domain/python"
+import { Rcon } from "./domain/rcon"
 import { createManagerStore } from "./state/store"
 import { join } from "node:path"
 
@@ -44,6 +45,7 @@ const deps: AppDeps = {
     nameCacheFile: paths.modNameCache, rulesFile: paths.rulesFile,
   }),
   watchStats: (inst, onSample) => docker.watchStats(inst.container, onSample),
+  rcon: (inst) => new Rcon(bunRunner, docker, paths.libDir, inst),
   quit,
 }
 

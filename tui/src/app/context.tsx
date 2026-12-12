@@ -9,6 +9,7 @@ import type { Docker } from "../domain/docker"
 import type { Paths } from "../domain/paths"
 import type { ProcessRunner, StreamHandle } from "../domain/process"
 import type { PythonBridge } from "../domain/python"
+import type { RconClient } from "../domain/rcon"
 import type { StatsSample } from "../domain/stats"
 import type { ManagerStore } from "../state/store"
 
@@ -31,6 +32,8 @@ export type AppDeps = {
   modService(inst: Instance): ModService
   /** CPU and memory of a running instance until the handle is stopped. */
   watchStats(inst: Instance, onSample: (sample: StatsSample) => void): StreamHandle
+  /** BattlEye RCON of one instance (lib/be_rcon.py in its container). */
+  rcon(inst: Instance): RconClient
   quit(): void
 }
 

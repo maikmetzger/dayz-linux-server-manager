@@ -7,6 +7,7 @@ import type { AppDeps, InstanceDetails } from "../src/app/context"
 import type { LegacyAction } from "../src/domain/legacy"
 import { ModService } from "../src/domain/modservice"
 import { PythonBridge } from "../src/domain/python"
+import { RconError, type PlayersResult, type RconAction, type RconClient, type RconPlayer, type RconResult } from "../src/domain/rcon"
 
 export type Call = { cmd: string[]; opts?: RunOptions }
 
@@ -110,6 +111,32 @@ export const NO_DETAILS: InstanceDetails = {
   hostname: null,
 }
 
+/** Scripted RCON: answers per action or command, every call recorded. */
+export class FakeRcon implements RconClient {
+  calls: { action?: RconAction; args?: string[]; command?: string }[] = []
+  results: Partial<Record<RconAction, RconResult>> = {}
+  playerList: RconPlayer[] = []
+  answers: Record<string, string> = {}
+  /** Thrown by every call when set (RCON not set up, container down). */
+  failure: string | null = null
+
+  async action(action: RconAction, args: string[] = []): Promise<RconResult> {
+    this.calls.push({ action, args })
+    if (this.failure) throw new RconError(this.failure)
+    return this.results[action] ?? { success: true, response: `${action} done`, error: null }
+  }
+  async players(): Promise<PlayersResult> {
+    this.calls.push({ action: "players" })
+    if (this.failure) throw new RconError(this.failure)
+    return { count: this.playerList.length, players: this.playerList, error: null }
+  }
+  async command(command: string): Promise<string> {
+    this.calls.push({ command })
+    if (this.failure) throw new RconError(this.failure)
+    return this.answers[command] ?? ""
+  }
+}
+
 export type FakeApp = {
   deps: AppDeps
   runner: FakeRunner
@@ -123,6 +150,7 @@ export type FakeApp = {
   terminal: string[][]
   /** Exit code of the next terminal commands. */
   terminalCode: number
+  rcon: FakeRcon
 }
 
 export type FakeAppOptions = { nameCacheFile?: string; rulesFile?: string }
@@ -139,6 +167,7 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
     quits: 0,
     terminal: [],
     terminalCode: 0,
+    rcon: new FakeRcon(),
     deps: undefined as unknown as AppDeps,
   }
   fake.deps = {
@@ -174,6 +203,7 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
       fetch: async (_url, init) => ({ ok: true, json: async () => steamAnswer(fake.steamNames, init) }),
     }),
     watchStats: (inst, onSample) => docker.watchStats(inst.container, onSample),
+    rcon: () => fake.rcon,
     quit: () => {
       fake.quits++
     },

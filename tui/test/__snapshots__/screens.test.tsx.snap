@@ -27,16 +27,16 @@ exports[`main menu snapshot with sync flag and server name 1`] = `
                                       PORTS    2302/27016  host network                   
      Mod Manager     sync needed      MODS     4 enabled · 0 listed                       
      Workshop            classic                                                          
-     Wipe server data    classic                                                          
+     Wipe server data                                                                     
                                      ■ OUTPUT                                             
      Loot economy        classic                                                          
      Server settings     classic      Output of start, stop, restart and update shows     
      RCON settings       classic      up here.                                            
-     Server control      classic                                                          
+     Server control                                                                       
      Mod configs         classic                                                          
      Admin tools         classic                                                          
                                                                                           
-     RCON console        classic                                                          
+     RCON console                                                                         
      View logs                                                                            
      Enter shell                                                                          
                                                                                           

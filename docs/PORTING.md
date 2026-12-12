@@ -271,10 +271,12 @@ Learned on the way:
 2. [x] Logs (streaming, scrollable): `screens/Logs.tsx` with tabs for `docker logs -f` and the
    profile folder; `screens/FileBrowser.tsx` (port of `lib/file_browser.sh`, logic in
    `domain/files.ts`) is reused by later screens, `screens/LogPane.tsx` follows a log with a filter
-3. [ ] RCON console + player list (auto refresh)
+3. [ ] RCON console + player list (auto refresh). Done: `screens/RconConsole.tsx` (commands, history) and
+   `screens/ServerControl.tsx` (shutdown with warning, lock, unlock, monitor) over `domain/rcon.ts`, which
+   runs `lib/be_rcon.py` in the server container with the passwords in the environment. Open: player list
 4. [ ] Workshop browser
 5. [ ] Server settings (with diff before save)
-6. [ ] Loot economy, mod configs, admin tools, wipe
+6. [ ] Loot economy, mod configs, admin tools, wipe. Done: wipe (`screens/Wipe.tsx`, `domain/wipe.ts`)
 7. [ ] Instance install wizard
 
 Each screen: logic in a TS module (no UI), UI as components, snapshot test,

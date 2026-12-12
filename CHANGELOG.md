@@ -16,6 +16,7 @@
 - New UI: dashboard cards in the main menu (live CPU and memory with history graphs, uptime, mods), mouse support (hover, click, key chips, buttons), half row edges that make panels and buttons look like blocks
 - New UI: native Logs screen (live container log with filter, server log file browser with follow, edit via nano with backup, new, delete, restore)
 - New UI: Enter shell (terminal hand-off to `docker exec -it`) and Update server (streamed into the output panel) run natively
+- New UI: native Server control (shutdown with player warning, lock, unlock, performance monitor), Wipe server data (players, vehicles, bases, loot; refused while running) and RCON console (command history, command list)
 
 ### Changed
 - `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container

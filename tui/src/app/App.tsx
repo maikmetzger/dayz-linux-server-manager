@@ -8,10 +8,13 @@ import { InstanceSelect } from "../screens/InstanceSelect"
 import { MainMenu } from "../screens/MainMenu"
 import { Logs } from "../screens/Logs"
 import { ModManager } from "../screens/ModManager"
+import { RconConsole } from "../screens/RconConsole"
+import { ServerControl } from "../screens/ServerControl"
+import { Wipe } from "../screens/Wipe"
 import { AppProvider, useApp, type AppDeps } from "./context"
 
 /** Native screens of one instance; the main menu opens them by this key. */
-export type InstanceScreen = "mods" | "logs"
+export type InstanceScreen = "mods" | "logs" | "control" | "wipe" | "console"
 
 /** Which screen is open; screens of one instance carry it. */
 export type Route = { screen: "select" } | { screen: "main" | InstanceScreen; inst: Instance }
@@ -45,6 +48,15 @@ function Screens() {
       </Match>
       <Match when={instanceRoute("logs")} keyed>
         {(inst) => <Logs instance={inst} onBack={() => setRoute({ screen: "main", inst })} />}
+      </Match>
+      <Match when={instanceRoute("control")} keyed>
+        {(inst) => <ServerControl instance={inst} onBack={() => setRoute({ screen: "main", inst })} />}
+      </Match>
+      <Match when={instanceRoute("wipe")} keyed>
+        {(inst) => <Wipe instance={inst} onBack={() => setRoute({ screen: "main", inst })} />}
+      </Match>
+      <Match when={instanceRoute("console")} keyed>
+        {(inst) => <RconConsole instance={inst} onBack={() => setRoute({ screen: "main", inst })} />}
       </Match>
       <Match when={route().screen === "select"}>
         <InstanceSelect onOpen={(inst) => setRoute({ screen: "main", inst })} />

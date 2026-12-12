@@ -25,7 +25,7 @@ const CLASSIC = "classic"
 
 const COMPOSE_ACTIONS: ComposeAction[] = ["start", "stop", "restart"]
 /** Entries with a native screen; every other id is a classic Bash screen. */
-const NATIVE: InstanceScreen[] = ["mods", "logs"]
+const NATIVE: InstanceScreen[] = ["mods", "logs", "control", "wipe", "console"]
 
 /** Menu entries; the ids of classic entries are the action keys of server-manager.sh. */
 export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] {
@@ -40,16 +40,16 @@ export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] 
     separator("s1"),
     { id: "mods", label: "Mod Manager", tag: modTag === CLASSIC ? undefined : modTag, tagColor: theme.warn },
     classic("workshop", "Workshop"),
-    classic("wipe", "Wipe server data"),
+    { id: "wipe", label: "Wipe server data" },
     separator("s2"),
     classic("loot", "Loot economy"),
     classic("settings", "Server settings"),
     classic("rcon-settings", "RCON settings"),
-    classic("control", "Server control"),
+    { id: "control", label: "Server control" },
     classic("mod-configs", "Mod configs"),
     classic("admin", "Admin tools"),
     separator("s3"),
-    classic("console", "RCON console"),
+    { id: "console", label: "RCON console" },
     { id: "logs", label: "View logs" },
     { id: "shell", label: "Enter shell" },
     separator("s4"),
