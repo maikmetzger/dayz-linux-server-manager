@@ -1,4 +1,4 @@
-// Bottom strip with the keys of the active screen: each key a khaki chip.
+// Bottom strip with the keys of the active screen: each key a light grey chip.
 import { For } from "solid-js"
 import { theme } from "./theme"
 
@@ -12,7 +12,7 @@ export function KeyBar(props: { keys: KeyHint[]; inset?: boolean }) {
       <For each={props.keys}>
         {(hint) => (
           <text wrapMode="none" flexShrink={0}>
-            <span style={{ bg: theme.element, fg: hint.color ?? theme.khaki }}><strong>{` ${hint.key.toUpperCase()} `}</strong></span>
+            <span style={{ bg: theme.element, fg: hint.color ?? theme.label }}><strong>{` ${hint.key.toUpperCase()} `}</strong></span>
             <span style={{ fg: theme.dim }}> {hint.label}</span>
           </text>
         )}

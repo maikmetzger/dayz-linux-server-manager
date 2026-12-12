@@ -1,29 +1,30 @@
-// Colors shared by all components. DayZ look: warm charcoal with an olive
-// tint, khaki for labels, blood red as the one accent. Surfaces instead of
-// line frames, so no line glyph ever sits next to a filled cell.
+// Colors shared by all components: neutral near black surfaces, light grey
+// labels, red as the one accent (DayZ). Surfaces instead of line frames, so
+// no line glyph ever sits next to a filled cell.
 import type { StatusLabel } from "../domain/docker"
 
 export const theme = {
-  background: "#0d0e0b",
+  background: "#0b0b0b",
   /** Laid over the screen behind a dialog (alpha blended). */
-  backdrop: "#000000b8",
-  panel: "#171914",
+  backdrop: "#000000b0",
+  panel: "#151515",
   /** Title strips of panels, the header and the key bar. */
-  strip: "#23261d",
+  strip: "#1e1e1e",
   /** Raised parts on a panel: inputs, key chips, buttons. */
-  element: "#2c3024",
-  selectedBg: "#4a1e1b",
+  element: "#292929",
+  /** Selected row, a dark red tint; the marker shows it as well. */
+  selectedBg: "#2a1315",
   selectedFg: "#ffffff",
-  text: "#e6e2d6",
-  dim: "#8f8b7c",
-  faint: "#55524a",
-  accent: "#c8362d",
-  /** Labels and titles: the khaki of DayZ menus. */
-  khaki: "#c2ad74",
-  ok: "#86b86a",
-  warn: "#e0a53a",
-  error: "#e5534b",
-  info: "#6aa5c9",
+  text: "#eeeeee",
+  dim: "#8a8a8a",
+  faint: "#4a4a4a",
+  accent: "#e5484d",
+  /** Panel titles, key chips and info labels. */
+  label: "#d0d0d0",
+  ok: "#5bd08b",
+  warn: "#f5a742",
+  error: "#ff6b6b",
+  info: "#5c9cf5",
   /** Mod types, same hues as MOD_CL / MOD_SV in lib/colors.sh. */
   client: "#47bcff",
   server: "#ff7a6e",

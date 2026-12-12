@@ -54,7 +54,7 @@ export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] 
 function InfoRow(props: { label: string; value: string; color?: string }) {
   return (
     <text wrapMode="none" truncate>
-      <span style={{ fg: theme.khaki }}>{props.label.toUpperCase().padEnd(9)}</span>
+      <span style={{ fg: theme.label }}>{props.label.toUpperCase().padEnd(9)}</span>
       <span style={{ fg: props.color ?? theme.text }}>{props.value}</span>
     </text>
   )

@@ -28,7 +28,7 @@ export function Header(props: HeaderProps) {
       <text wrapMode="none" truncate flexShrink={1}>
         <Show when={props.instance}>{(name) => <span style={{ fg: theme.text }}><strong>{name().toUpperCase()}</strong></span>}</Show>
         <Show when={props.instance && props.title}><span style={{ fg: theme.faint }}>{"  ›  "}</span></Show>
-        <Show when={props.title}>{(title) => <span style={{ fg: theme.khaki }}>{title().toUpperCase()}</span>}</Show>
+        <Show when={props.title}>{(title) => <span style={{ fg: theme.label }}>{title().toUpperCase()}</span>}</Show>
       </text>
       <box flexGrow={1} />
       <Show when={props.busy}>{(busy) => <text fg={theme.warn} wrapMode="none" flexShrink={0}>{busy()}...</text>}</Show>

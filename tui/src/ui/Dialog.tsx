@@ -1,5 +1,5 @@
 // Dialogs float on a dimmed screen: a panel whose title strip carries the
-// kind color (khaki info, green success, red error). Text wraps by word.
+// kind color (grey info, green success, red error). Text wraps by word.
 import type { JSX } from "solid-js"
 import { useKeys } from "./keys"
 import { KeyBar, type KeyHint } from "./KeyBar"
@@ -11,7 +11,7 @@ export type DialogKind = "info" | "success" | "error"
 const DIALOG_MAX_WIDTH = 64 // columns; narrower terminals get 90% of the width
 
 export function kindColor(kind: DialogKind): string {
-  return kind === "error" ? theme.error : kind === "success" ? theme.ok : theme.khaki
+  return kind === "error" ? theme.error : kind === "success" ? theme.ok : theme.label
 }
 
 /** Frame shared by Dialog, Confirm and Prompt. */

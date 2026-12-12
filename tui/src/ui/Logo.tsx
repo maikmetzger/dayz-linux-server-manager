@@ -1,5 +1,5 @@
 // "DAYZ" in heavy block capitals for the start screen, cut like a stencil (the
-// gaps in D and A), with "SERVER MANAGER" spaced out below in khaki.
+// gaps in D and A), with "SERVER MANAGER" spaced out below in light grey.
 // Only full blocks: they fill their cell edge to edge in every terminal font.
 import { For } from "solid-js"
 import { theme } from "./theme"
@@ -30,7 +30,7 @@ export function Logo() {
   return (
     <box flexDirection="column" alignItems="center" flexShrink={0}>
       <For each={LINES}>{(line) => <text fg={theme.accent} wrapMode="none">{line}</text>}</For>
-      <text fg={theme.khaki} wrapMode="none" marginTop={1}><strong>{SUBTITLE}</strong></text>
+      <text fg={theme.label} wrapMode="none" marginTop={1}><strong>{SUBTITLE}</strong></text>
     </box>
   )
 }

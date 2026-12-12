@@ -1,5 +1,5 @@
 // A surface one step lighter than the screen with an optional title strip:
-// a red square, the title in khaki capitals, a muted hint on the right.
+// a red square, the title in light grey capitals, a muted hint on the right.
 // No line glyphs: nothing sticks out half a cell past a fill.
 import { Show, type JSX } from "solid-js"
 import { theme } from "./theme"
@@ -31,7 +31,7 @@ function TitleStrip(props: PanelProps) {
       backgroundColor={props.stripColor ?? theme.strip}>
       <text wrapMode="none" truncate flexShrink={1}>
         <Show when={!onColor()}><span style={{ fg: props.accent ?? theme.accent }}>■ </span></Show>
-        <span style={{ fg: props.titleColor ?? (onColor() ? theme.background : theme.khaki) }}>
+        <span style={{ fg: props.titleColor ?? (onColor() ? theme.background : theme.label) }}>
           <strong>{(props.title ?? "").toUpperCase()}</strong>
         </span>
       </text>
