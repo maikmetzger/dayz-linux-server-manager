@@ -1,6 +1,7 @@
 // Docker access for the manager: container states, compose actions and the
 // event stream that keeps the status live. No UI code in here.
 import type { ProcessRunner, RunResult, StreamHandle } from "./process"
+import { parseStatsLine, STATS_FORMAT, type StatsSample } from "./stats"
 
 export type ContainerState =
   | "running" | "restarting" | "paused" | "exited" | "created" | "dead" | "removing" | "missing"
@@ -102,6 +103,14 @@ export class Docker {
   async exec(container: string, cmd: string[], onLine: (line: string) => void): Promise<RunResult> {
     onLine(`$ ${cmd.join(" ")}`)
     return this.runner.run([this.bin, "exec", container, ...cmd], { onLine })
+  }
+
+  /** Follows `docker stats` of one container, one sample about every second. */
+  watchStats(container: string, onSample: (sample: StatsSample) => void): StreamHandle {
+    return this.runner.stream([this.bin, "stats", "--format", STATS_FORMAT, container], (line) => {
+      const sample = parseStatsLine(line)
+      if (sample) onSample(sample)
+    })
   }
 
   /** Calls onChange with the container name for every container event of a DayZ container. */

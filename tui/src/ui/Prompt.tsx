@@ -37,7 +37,8 @@ export function Prompt(props: PromptProps) {
   })
 
   return (
-    <Overlay title={props.title} keys={[{ key: "enter", label: "ok" }, { key: "esc", label: "cancel" }]}>
+    <Overlay title={props.title} keys={[{ key: "enter", label: "ok" }, { key: "esc", label: "cancel" }]}
+      onDismiss={() => props.onAnswer(null)}>
       <text fg={theme.dim} wrapMode="word">{props.message}</text>
       <box backgroundColor={theme.element} height={1} paddingLeft={1} paddingRight={1} flexDirection="row">
         <input focused={ready()} value={props.initial ?? ""} placeholder={props.placeholder ?? ""} flexGrow={1}

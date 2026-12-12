@@ -1,7 +1,8 @@
 // alert(), confirm() and prompt() for screens: open on top of the current
 // screen and resolve when the user answers; requests queue up. toast() shows a
-// note above the key bar, bottom right, that goes away by itself and takes no keys.
-import { createContext, createSignal, For, Match, onCleanup, Show, Switch, useContext, type JSX } from "solid-js"
+// note above the key bar, bottom right, that goes away by itself or on a click
+// and takes no keys.
+import { createContext, createSignal, For, Match, onCleanup, Switch, useContext, type JSX } from "solid-js"
 import { Confirm } from "./Confirm"
 import { Dialog, kindColor, type DialogKind } from "./Dialog"
 import { Panel } from "./Panel"
@@ -40,6 +41,7 @@ export function OverlayProvider(props: { children: JSX.Element }) {
   const [toasts, setToasts] = createSignal<Toast[]>([])
   const timers = new Set<ReturnType<typeof setTimeout>>()
   let nextToast = 0
+  const dismissToast = (id: number) => setToasts((list) => list.filter((t) => t.id !== id))
   onCleanup(() => timers.forEach(clearTimeout))
 
   const api: OverlayApi = {
@@ -54,7 +56,7 @@ export function OverlayProvider(props: { children: JSX.Element }) {
       setToasts((list) => [...list, { id, title, message, kind }].slice(-TOAST_MAX))
       const timer = setTimeout(() => {
         timers.delete(timer)
-        setToasts((list) => list.filter((t) => t.id !== id))
+        dismissToast(id)
       }, TOAST_MS)
       timers.add(timer)
     },
@@ -67,14 +69,11 @@ export function OverlayProvider(props: { children: JSX.Element }) {
       {props.children}
       <box position="absolute" bottom={2} right={2} width={TOAST_WIDTH} zIndex={90} flexDirection="column">
         <For each={toasts()}>
-          {(toast, index) => (
-            <>
-              {/* opaque gap, so the screen does not show through between two toasts */}
-              <Show when={index() > 0}><box height={1} backgroundColor={theme.background} /></Show>
-              <Panel title={toast.title} accent={kindColor(toast.kind)} background={theme.element} paddingY={0} gap={0}>
-                <text fg={theme.dim} wrapMode="word">{toast.message}</text>
-              </Panel>
-            </>
+          {(toast) => (
+            <Panel title={toast.title} accent={kindColor(toast.kind)} background={theme.element} paddingY={0} gap={0}
+              edges onMouseDown={() => dismissToast(toast.id)}>
+              <text fg={theme.dim} wrapMode="word">{toast.message}</text>
+            </Panel>
           )}
         </For>
       </box>

@@ -225,6 +225,7 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
       <box flexDirection="column" flexGrow={1} padding={1} gap={1}>
         <Panel title="Mods" hint={`${enabledCount()} enabled · ${rows().length} listed`} flexShrink={1}>
           <Table columns={COLUMNS} rows={rows().map(modCells)} selected={rows().length ? selected() : undefined} shrink
+            onSelect={setSelected}
             emptyText={loading() ? "Loading..." : "No mods. Press a to add one."} />
         </Panel>
         <box flexDirection="row" height={1} flexShrink={0} paddingLeft={2}>

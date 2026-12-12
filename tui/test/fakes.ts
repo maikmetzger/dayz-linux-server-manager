@@ -25,6 +25,7 @@ export class FakeRunner implements ProcessRunner {
   hold = false
   private held: (() => void)[] = []
   private eventListeners: ((line: string) => void)[] = []
+  private statsListeners: ((line: string) => void)[] = []
   private endStream: (() => void)[] = []
 
   async run(cmd: string[], opts?: RunOptions): Promise<RunResult> {
@@ -48,15 +49,30 @@ export class FakeRunner implements ProcessRunner {
 
   stream(cmd: string[], onLine: (line: string) => void): StreamHandle {
     this.calls.push({ cmd })
-    this.eventListeners.push(onLine)
+    const listeners = cmd[1] === "stats" ? this.statsListeners : this.eventListeners
+    listeners.push(onLine)
     let finish!: (code: number) => void
     const done = new Promise<number>((resolve) => (finish = resolve))
     this.endStream.push(() => finish(1))
-    return { stop: () => finish(0), done }
+    const stop = () => {
+      const index = listeners.indexOf(onLine)
+      if (index >= 0) listeners.splice(index, 1)
+      finish(0)
+    }
+    return { stop, done }
   }
 
   emit(line: string) {
     for (const listener of this.eventListeners) listener(line)
+  }
+
+  /** Sends a `docker stats` line to the running stats streams. */
+  emitStats(line: string) {
+    for (const listener of this.statsListeners) listener(line)
+  }
+
+  statsStreams() {
+    return this.statsListeners.length
   }
 
   /** Ends the running `docker events` streams as if the daemon restarted. */
@@ -132,6 +148,7 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
       rulesFile: options.rulesFile ?? `${inst.dir}/.rules.json`,
       fetch: async (_url, init) => ({ ok: true, json: async () => steamAnswer(fake.steamNames, init) }),
     }),
+    watchStats: (inst, onSample) => docker.watchStats(inst.container, onSample),
     quit: () => {
       fake.quits++
     },

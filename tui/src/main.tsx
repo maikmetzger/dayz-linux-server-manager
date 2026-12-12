@@ -38,6 +38,7 @@ const deps: AppDeps = {
     dir: inst.dir, container: inst.container, python, docker,
     nameCacheFile: paths.modNameCache, rulesFile: paths.rulesFile,
   }),
+  watchStats: (inst, onSample) => docker.watchStats(inst.container, onSample),
   quit,
 }
 

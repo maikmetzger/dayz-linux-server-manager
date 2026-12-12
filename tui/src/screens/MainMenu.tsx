@@ -1,10 +1,13 @@
 // Main menu of one instance. Start, stop and restart run here without
 // blocking the screen; the other entries open the classic Bash screens.
+// Tall terminals get dashboard cards (CPU, memory, uptime, mods) on the right.
 import { createMemo, createSignal, For, onMount, Show } from "solid-js"
 import { isRunning, statusLabel, type ComposeAction } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import type { LegacyAction } from "../domain/legacy"
 import { useApp, type InstanceDetails } from "../app/context"
+import { useRoomy } from "../ui/Edge"
+import { useScreenSize } from "../ui/size"
 import { Header } from "../ui/Header"
 import { KeyBar } from "../ui/KeyBar"
 import { createMenuState, Menu, separator, type MenuItem } from "../ui/Menu"
@@ -13,8 +16,10 @@ import { useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
 import { SCROLLBAR, statusColor, statusDot, theme } from "../ui/theme"
 import { portsText } from "./InstanceSelect"
+import { createStatsFeed, ServerCards } from "./ServerCards"
 
 const MENU_WIDTH = 34 // columns: longest label plus tag
+const SIDE_SPACE = 3 // columns: screen padding left and right, gap after the menu
 const CLASSIC = "classic"
 
 const COMPOSE_ACTIONS: ComposeAction[] = ["start", "stop", "restart"]
@@ -69,6 +74,9 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
 
   const status = () => store.statusOf(inst)
   const label = () => statusLabel(status())
+  const roomy = useRoomy()
+  const size = useScreenSize()
+  const samples = createStatsFeed(inst, () => isRunning(status()))
   const items = createMemo(() => mainMenuItems(details()))
 
   async function loadDetails() {
@@ -122,13 +130,22 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
         <Panel title="Actions" width={MENU_WIDTH} flexShrink={0}>
           <Menu state={menu} />
         </Panel>
-        <box flexDirection="column" flexGrow={1} gap={1}>
+        {/* the half row edges already leave a row between two panels */}
+        <box flexDirection="column" flexGrow={1} gap={roomy() ? 0 : 1}>
+          <Show when={roomy()}>
+            <ServerCards status={status()} running={isRunning(status())} samples={samples()} mods={mods()}
+              columns={size().width - MENU_WIDTH - SIDE_SPACE} />
+          </Show>
           <Panel title="Server" hint={inst.name} flexShrink={0} gap={0}>
-            <InfoRow label="Status" value={`${statusDot(label())} ${label()}`} color={statusColor(label())} />
+            <Show when={!roomy()}>
+              <InfoRow label="Status" value={`${statusDot(label())} ${label()}`} color={statusColor(label())} />
+            </Show>
             <InfoRow label="Docker" value={status().text || "no container yet"} />
             <InfoRow label="Name" value={details()?.hostname ?? "-"} />
             <InfoRow label="Ports" value={`${portsText(inst)}  ${network()}`} />
-            <InfoRow label="Mods" value={modText()} color={mods()?.needsSync ? theme.warn : undefined} />
+            <Show when={!roomy()}>
+              <InfoRow label="Mods" value={modText()} color={mods()?.needsSync ? theme.warn : undefined} />
+            </Show>
           </Panel>
           <Panel title="Output" hint={store.busyOf(inst) ? `${store.busyOf(inst)}...` : ""} flexGrow={1} flexShrink={1}>
             <scrollbox scrollbarOptions={SCROLLBAR} stickyScroll stickyStart="bottom" flexGrow={1}>

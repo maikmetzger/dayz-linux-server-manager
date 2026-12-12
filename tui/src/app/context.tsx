@@ -5,6 +5,8 @@ import type { Instance } from "../domain/instances"
 import type { LegacyAction } from "../domain/legacy"
 import type { ModSummary } from "../domain/mods"
 import type { ModService } from "../domain/modservice"
+import type { StreamHandle } from "../domain/process"
+import type { StatsSample } from "../domain/stats"
 import type { ManagerStore } from "../state/store"
 
 export type InstanceDetails = { mods: ModSummary; hostname: string | null }
@@ -17,6 +19,8 @@ export type AppDeps = {
   openLegacy(action: LegacyAction, inst?: Instance, modId?: string): Promise<number>
   /** Mod list logic of one instance (files, lib/*.py, Steam, docker exec). */
   modService(inst: Instance): ModService
+  /** CPU and memory of a running instance until the handle is stopped. */
+  watchStats(inst: Instance, onSample: (sample: StatsSample) => void): StreamHandle
   quit(): void
 }
 

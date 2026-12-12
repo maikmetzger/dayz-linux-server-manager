@@ -131,3 +131,63 @@ test("an empty volume says how to start", async () => {
   const t = await start(fakeApp([]))
   expect(await frame(t)).toContain("No instances yet. Press i to create one.")
 })
+
+/** Row and column of the first match of text in the frame. */
+function find(text: string, needle: string): { x: number; y: number } {
+  const lines = text.split("\n")
+  const y = lines.findIndex((line) => line.includes(needle))
+  if (y < 0) throw new Error(`"${needle}" not on screen`)
+  return { x: lines[y]!.indexOf(needle), y }
+}
+
+test("the mouse points at menu entries and clicks them", async () => {
+  const app = twoInstances()
+  const t = await start(app)
+  const list = await frame(t)
+  const alpha = find(list, "alpha")
+  await t.mockMouse.click(alpha.x, alpha.y) // selected already: opens it
+  const menu = await frame(t)
+  const workshop = find(menu, "Workshop")
+  await t.mockMouse.moveTo(workshop.x, workshop.y)
+  expect(await frame(t)).toMatch(/›\s+Workshop/)
+  await t.mockMouse.click(workshop.x, workshop.y)
+  await tick(20)
+  expect(app.legacy).toEqual([{ action: "workshop", instance: "alpha" }])
+})
+
+test("a click on a key chip works like the key", async () => {
+  const app = twoInstances()
+  const t = await start(app)
+  await t.mockInput.pressEnter()
+  const menu = await frame(t)
+  const esc = find(menu, "ESC")
+  await t.mockMouse.click(esc.x + 1, esc.y)
+  expect(await frame(t)).toContain("INSTANCES")
+})
+
+test("tall terminals show live cards; the stats stream ends with the screen", async () => {
+  const app = twoInstances()
+  const t = await start(app, 120, 34)
+  await t.mockInput.pressEnter()
+  expect(await frame(t)).toContain("reading...")
+  expect(app.runner.statsStreams()).toBe(1)
+  app.runner.emitStats("\x1b[2J\x1b[H12.00%\t2.29GiB / 15.6GiB\t14.70%")
+  app.runner.emitStats("30.00%\t2.31GiB / 15.6GiB\t14.80%")
+  const text = await frame(t)
+  expect(text).toContain("avg 21%")
+  expect(text).toContain("of 15.6G")
+  expect(text).toContain("UPTIME")
+  expect(text).not.toContain("reading...")
+  await t.mockInput.pressEscape()
+  await frame(t)
+  expect(app.runner.statsStreams()).toBe(0)
+})
+
+test("no stats stream while the server is stopped", async () => {
+  const app = twoInstances()
+  const t = await start(app, 120, 34)
+  await t.mockInput.pressArrow("down") // beta is stopped
+  await t.mockInput.pressEnter()
+  expect(await frame(t)).toContain("server stopped")
+  expect(app.runner.statsStreams()).toBe(0)
+})

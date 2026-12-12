@@ -1,6 +1,5 @@
 // First screen: all instances with their live container status.
 import { createMemo, Show } from "solid-js"
-import { useTerminalDimensions } from "@opentui/solid"
 import { statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import { useApp } from "../app/context"
@@ -9,6 +8,7 @@ import { KeyBar } from "../ui/KeyBar"
 import { Logo, LOGO_HEIGHT, LOGO_WIDTH } from "../ui/Logo"
 import { Panel } from "../ui/Panel"
 import { createMenuState, type MenuItem } from "../ui/Menu"
+import { useScreenSize } from "../ui/size"
 import { Table, type Cell, type Column } from "../ui/Table"
 import { useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
@@ -72,7 +72,7 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
     }
   })
 
-  const dims = useTerminalDimensions()
+  const dims = useScreenSize()
   const count = () => store.instances().length
   // the logo goes first when the terminal is short; the list always fits before it
   const showLogo = () => dims().width >= LOGO_WIDTH + 4 && dims().height >= LOGO_HEIGHT + count() + LIST_ROWS_MIN + 8
@@ -90,6 +90,7 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
         <box flexDirection="column" width="100%" maxWidth={LIST_WIDTH} flexShrink={1} gap={1}>
           <Panel title="Instances" hint={store.loaded() ? `${running()} of ${count()} running` : ""} flexShrink={1}>
             <Table columns={COLUMNS} rows={rows()} selected={menu.selected()} shrink
+              onSelect={menu.hover} onActivate={menu.click}
               emptyText={store.loaded() ? "No instances yet. Press i to create one." : "Loading..."} />
           </Panel>
           <Show when={store.dockerError()}>

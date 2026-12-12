@@ -107,3 +107,13 @@ test("menu, header and table snapshot", async () => {
   const t = await show(() => <Screen />, 44, 12)
   expect(await frame(t)).toMatchSnapshot()
 })
+
+test("confirm buttons answer a click, a click beside the dialog answers No", async () => {
+  const answers: boolean[] = []
+  const t = await show(() => <Confirm title="Remove" message="Sure?" onAnswer={(yes) => answers.push(yes)} />, 60, 20)
+  const lines = (await frame(t)).split("\n")
+  const y = lines.findIndex((line) => line.includes("YES"))
+  await t.mockMouse.click(lines[y]!.indexOf("YES"), y)
+  await t.mockMouse.click(0, 0)
+  expect(answers).toEqual([true, false])
+})

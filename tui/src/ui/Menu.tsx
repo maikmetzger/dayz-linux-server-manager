@@ -19,7 +19,7 @@ export function separator(id: string): MenuItem {
 
 export type MenuState = ReturnType<typeof createMenuState>
 
-/** Arrow keys (or j/k) move, Home/End jump, Enter selects. handleKey returns true when it used the key. */
+/** Arrow keys (or j/k) move, Home/End jump, Enter selects; the mouse hovers and clicks. handleKey returns true when it used the key. */
 export function createMenuState(items: () => MenuItem[], onSelect: (item: MenuItem) => void, initial?: number) {
   const [selected, setSelected] = createSignal(initial ?? firstSelectable(items()))
   // keep the selection valid when the items change (an instance disappears)
@@ -41,7 +41,19 @@ export function createMenuState(items: () => MenuItem[], onSelect: (item: MenuIt
     return false
   }
 
-  return { items, selected, setSelected, current: () => items()[selected()], handleKey }
+  /** Mouse: hovering moves the selection, a click runs the entry. */
+  function hover(index: number) {
+    const item = items()[index]
+    if (item && !item.separator && !item.disabled) setSelected(index)
+  }
+  function click(index: number) {
+    const item = items()[index]
+    if (!item || item.separator || item.disabled) return
+    setSelected(index)
+    onSelect(item)
+  }
+
+  return { items, selected, setSelected, current: () => items()[selected()], handleKey, hover, click }
 }
 
 const rowId = (item: MenuItem) => `menu-row-${item.id}`
@@ -63,7 +75,8 @@ export function Menu(props: { state: MenuState }) {
           return (
             <Show when={!item.separator} fallback={<box height={1} />}>
               <box id={rowId(item)} flexDirection="row" height={1} paddingRight={1}
-                backgroundColor={isSelected() ? theme.selectedBg : undefined}>
+                backgroundColor={isSelected() ? theme.selectedBg : undefined}
+                onMouseOver={() => props.state.hover(index())} onMouseDown={() => props.state.click(index())}>
                 <text fg={theme.accent} width={2} flexShrink={0}><strong>{isSelected() ? MARKER : " "}</strong></text>
                 <text fg={labelColor()} wrapMode="none" truncate flexShrink={1}>
                   {isSelected() ? <strong>{item.label}</strong> : item.label}

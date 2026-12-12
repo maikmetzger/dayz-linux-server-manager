@@ -15,6 +15,9 @@ export type TableProps = {
   emptyText?: string
   /** Give up height to siblings and scroll (long lists); otherwise the table keeps its full height. */
   shrink?: boolean
+  /** Mouse: a click on a row selects it, a click on the selected row activates it. */
+  onSelect?: (index: number) => void
+  onActivate?: (index: number) => void
 }
 
 /** Colored cells keep their color on the selected row (status stays readable), plain ones turn white and bold. */
@@ -49,7 +52,8 @@ export function Table(props: TableProps) {
           {(row, index) => {
             const isSelected = () => index() === props.selected
             return (
-              <box id={prefix + index()} flexDirection="row" backgroundColor={isSelected() ? theme.selectedBg : undefined}>
+              <box id={prefix + index()} flexDirection="row" backgroundColor={isSelected() ? theme.selectedBg : undefined}
+                onMouseDown={() => (isSelected() ? props.onActivate?.(index()) : props.onSelect?.(index()))}>
                 <text fg={theme.accent} width={2} flexShrink={0}><strong>{isSelected() ? MARKER : " "}</strong></text>
                 <For each={props.columns}>
                   {(column, c) => (
