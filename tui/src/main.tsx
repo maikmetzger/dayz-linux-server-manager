@@ -15,6 +15,7 @@ import { Rcon } from "./domain/rcon"
 import { createSteamNames } from "./domain/admins"
 import { createManagerStore } from "./state/store"
 import { join } from "node:path"
+import { reportAppError } from "./app/errors"
 
 const paths = resolvePaths()
 const python = new PythonBridge(bunRunner, paths.libDir)
@@ -50,6 +51,15 @@ const deps: AppDeps = {
   steamName: createSteamNames(),
   quit,
 }
+
+// A rejection no screen caught becomes an alert; Bun would otherwise exit and
+// leave the terminal in raw mode. A synchronous crash still restores it.
+process.on("unhandledRejection", (reason) => reportAppError(reason))
+process.on("uncaughtException", (error) => {
+  renderer.destroy()
+  console.error(error)
+  process.exit(1)
+})
 
 renderer.keyInput.on("keypress", (key) => {
   if (key.ctrl && key.name === "c") quit()

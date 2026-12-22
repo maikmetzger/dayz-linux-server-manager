@@ -18,6 +18,13 @@ test("lines split across chunks arrive whole", async () => {
   expect(text).toBe("one\ntwo\r\nthree")
 })
 
+test("a long running stream keeps nothing besides the open line", async () => {
+  const lines: string[] = []
+  const text = await readLines(streamOf("a\nb", "\nc"), (l) => lines.push(l), false)
+  expect(lines).toEqual(["a", "b", "c"])
+  expect(text).toBe("")
+})
+
 test("run collects output, exit code and cwd", async () => {
   const lines: string[] = []
   const res = await bunRunner.run(["sh", "-c", "pwd; echo err >&2; exit 3"], { cwd: "/", onLine: (l) => lines.push(l) })

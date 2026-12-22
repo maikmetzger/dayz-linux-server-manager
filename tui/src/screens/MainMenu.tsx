@@ -18,6 +18,7 @@ import { useOverlay } from "../ui/overlay"
 import { SCROLLBAR, statusColor, statusDot, theme } from "../ui/theme"
 import { portsText } from "./InstanceSelect"
 import { createStatsFeed, ServerCards } from "./ServerCards"
+import { errorText } from "../app/errors"
 
 const MENU_WIDTH = 34 // columns: longest label plus tag
 const SIDE_SPACE = 3 // columns: screen padding left and right, gap after the menu
@@ -83,7 +84,12 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
   const items = createMemo(() => mainMenuItems(details()))
 
   async function loadDetails() {
-    setDetails(await app.loadDetails(inst))
+    try {
+      setDetails(await app.loadDetails(inst))
+    } catch (error) {
+      // the menu works without mod counts and hostname
+      overlay.toast("Could not read the server details", errorText(error), "error")
+    }
   }
   onMount(() => void loadDetails())
 

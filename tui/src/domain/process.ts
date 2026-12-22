@@ -28,10 +28,13 @@ export interface ProcessRunner {
   stream(cmd: string[], onLine: (line: string) => void, opts?: StreamOptions): StreamHandle
 }
 
-/** Reads a byte stream to the end, reporting each complete line on the way. */
+/** Reads a byte stream to the end, reporting each complete line on the way.
+ *  keep = false returns "" and holds nothing: streams such as docker events
+ *  or docker stats run for the whole session. */
 export async function readLines(
   stream: ReadableStream<Uint8Array> | null | undefined,
   onLine?: (line: string) => void,
+  keep = true,
 ): Promise<string> {
   if (!stream) return ""
   const decoder = new TextDecoder()
@@ -39,7 +42,7 @@ export async function readLines(
   let pending = ""
   for await (const chunk of stream) {
     const part = decoder.decode(chunk, { stream: true })
-    text += part
+    if (keep) text += part
     if (!onLine) continue
     pending += part
     const lines = pending.split(/\r?\n/)
@@ -47,7 +50,7 @@ export async function readLines(
     for (const line of lines) onLine(line)
   }
   const tail = decoder.decode()
-  text += tail
+  if (keep) text += tail
   pending += tail
   if (onLine && pending) onLine(pending)
   return text
@@ -87,8 +90,8 @@ export const bunRunner: ProcessRunner = {
     } catch {
       return { stop() {}, done: Promise.resolve(127) }
     }
-    void readLines(proc.stdout as ReadableStream<Uint8Array>, onLine).catch(() => {})
-    if (opts.stderr) void readLines(proc.stderr as ReadableStream<Uint8Array>, onLine).catch(() => {})
+    void readLines(proc.stdout as ReadableStream<Uint8Array>, onLine, false).catch(() => {})
+    if (opts.stderr) void readLines(proc.stderr as ReadableStream<Uint8Array>, onLine, false).catch(() => {})
     // done follows the process, not the pipe: a grandchild may keep the pipe open
     const spawned = proc
     return { stop: () => spawned.kill(), done: spawned.exited }

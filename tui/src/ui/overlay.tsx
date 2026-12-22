@@ -9,6 +9,7 @@ import { Dialog, kindColor, type DialogKind } from "./Dialog"
 import { Panel } from "./Panel"
 import { Prompt } from "./Prompt"
 import { theme } from "./theme"
+import { errorText, onAppError } from "../app/errors"
 
 const TOAST_MS = 4000 // how long a toast stays
 const TOAST_MAX = 3 // older toasts are dropped beyond this
@@ -69,6 +70,7 @@ export function OverlayProvider(props: { children: JSX.Element }) {
     },
     isOpen: () => queue().length > 0,
   }
+  onCleanup(onAppError((error) => void api.alert("Unexpected error", errorText(error), "error")))
 
   const top = () => queue()[0]
   return (

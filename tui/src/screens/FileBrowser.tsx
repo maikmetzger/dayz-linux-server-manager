@@ -16,6 +16,7 @@ import { PASS, useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
 import { theme } from "../ui/theme"
 import { LogPane } from "./LogPane"
+import { errorText } from "../app/errors"
 
 const COLUMNS: Column[] = [
   { title: "Name", grow: 1 },
@@ -113,6 +114,16 @@ export function FileBrowser(props: FileBrowserProps) {
     if (value !== null) { setSelected(0); setFilter(value) }
   }
 
+  // File system errors (EISDIR, a log rotated away) become an alert, not a crash
+  async function guarded(name: string, action: () => Promise<void>) {
+    try {
+      await action()
+    } catch (error) {
+      await overlay.alert(`${name} failed`, errorText(error), "error")
+      await scan().catch(() => undefined)
+    }
+  }
+
   async function createNew() {
     const kind = await overlay.choose("New entry", `Create in ${basename(dir())}:`, ["File", "Folder"])
     if (kind === null) return
@@ -164,10 +175,10 @@ export function FileBrowser(props: FileBrowserProps) {
     }
     if (!editable()) return PASS
     switch (key.name) {
-      case "n": return void createNew()
-      case "d": return void remove(current())
-      case "r": return void restore(current())
-      case "e": return void edit(current())
+      case "n": return void guarded("Create", createNew)
+      case "d": return void guarded("Delete", () => remove(current()))
+      case "r": return void guarded("Restore", () => restore(current()))
+      case "e": return void guarded("Edit", () => edit(current()))
     }
     return PASS
   })

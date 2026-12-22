@@ -111,3 +111,21 @@ test("edit keeps a .bak and hands the terminal to nano; new folder via choice", 
   await tick(30)
   expect(await readdir(join(dir, "data", "profile"))).toContain("backups")
 })
+
+test("a failing file action shows an alert instead of ending the app", async () => {
+  const app = setup()
+  const t = await openLogs(app)
+  await t.mockInput.pressKey("2")
+  await frame(t)
+  await t.mockInput.pressKey("n")
+  await tick(20)
+  await t.mockInput.pressKey("1") // File
+  await tick(20)
+  await t.mockInput.typeText("logs") // a folder of that name exists
+  await t.mockInput.pressEnter()
+  await tick(40)
+  const text = await frame(t)
+  expect(text).toContain("CREATE FAILED")
+  await t.mockInput.pressEnter()
+  expect(await frame(t)).toContain("DayZServer_x64.RPT")
+})
