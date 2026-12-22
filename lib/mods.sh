@@ -405,7 +405,9 @@ check_mod_load_order() {
     
     # Get dependencies from rules
     local deps
-    deps=$(python3 -c "import json, sys; r=json.load(open('$rules_json')); print(' '.join(r.get('dependencies', {}).get('$mod_id', [])))" 2>/dev/null || true)
+    # values as argv: a quote in the path broke the interpolated code
+    deps=$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print(" ".join(r.get("dependencies", {}).get(sys.argv[2], [])))' \
+        "$rules_json" "$mod_id" 2>/dev/null || true)
     
     [[ -z "$deps" ]] && return 0
     

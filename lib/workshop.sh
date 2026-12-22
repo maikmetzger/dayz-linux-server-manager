@@ -171,7 +171,7 @@ get_update_summary() {
     [[ -f "$cache_file" ]] || return
     
     local update_count
-    update_count=$(python3 -c "import json; print(json.load(open('$cache_file')).get('update_count', 0))" 2>/dev/null || echo "0")
+    update_count=$(python3 -c 'import json, sys; print(int(json.load(open(sys.argv[1])).get("update_count", 0)))' "$cache_file" 2>/dev/null || echo "0")
     
     if [[ "$update_count" -gt 0 ]]; then
         local s=""

@@ -288,15 +288,17 @@ get_expansion_admins() {
     local file="${profile_dir}/ExpansionMod/Settings/PermissionsSettings.json"
     
     if [[ -f "$file" ]]; then
-        python3 -c "
-import json
+        # path as argv: a quote in it broke the interpolated code
+        python3 -c '
+import json, sys
 try:
-    with open('$file', 'r') as f:
+    with open(sys.argv[1], "r") as f:
         data = json.load(f)
-    for admin in data.get('Admins', []):
+    for admin in data.get("Admins", []):
         print(admin)
-except: pass
-" 2>/dev/null
+except (OSError, ValueError) as e:
+    print(f"WARN: cannot read {sys.argv[1]}: {e}", file=sys.stderr)
+' "$file"
     fi
 }
 
