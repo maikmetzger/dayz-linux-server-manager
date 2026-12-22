@@ -563,8 +563,12 @@ start_foreground() {
       rcon_pass=$(grep "^RConPassword" "${DZ_CONFIG_DIR}/BEServer_x64.cfg" 2>/dev/null | awk '{print $2}' | tr -d '\r' || true)
     fi
 
-    # Calculate RCON port (game port + 3)
-    local rcon_port=$((DZ_PORT + 3))
+    # RCON port: RConPort from BEServer_x64.cfg, else game port + 3 (as lib/rcon_lib.sh)
+    local rcon_port=$((DZ_PORT + 3)) cfg_port=""
+    if [[ -f "${DZ_CONFIG_DIR}/BEServer_x64.cfg" ]]; then
+      cfg_port=$(grep -E '^RConPort[[:space:]]+[0-9]+' "${DZ_CONFIG_DIR}/BEServer_x64.cfg" 2>/dev/null | awk '{print $2}' | tr -d '\r' | head -n 1 || true)
+    fi
+    [[ "${cfg_port}" =~ ^[0-9]+$ ]] && rcon_port="${cfg_port}"
 
     # Start daemon with environment variables
     DZ_STATE="/dayz/state" \

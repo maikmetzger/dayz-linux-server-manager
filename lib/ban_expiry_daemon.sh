@@ -94,8 +94,8 @@ except:
 
             # Remove GUID from bans.txt (direct file access, no docker exec)
             if [[ -f "$BANS_TXT" ]]; then
-                grep -v "^${guid}" "$BANS_TXT" > "${BANS_TXT}.tmp" 2>/dev/null || true
-                mv "${BANS_TXT}.tmp" "$BANS_TXT" 2>/dev/null || true
+                remove_ban_line "$guid" "$BANS_TXT" \
+                    || log_error "Cannot update ${BANS_TXT}, ${guid} stays banned until the next run"
             fi
 
             removed_count=$((removed_count + 1))
@@ -120,6 +120,22 @@ except:
     fi
 
     log_info "Done - removed ${removed_count} expired ban(s)"
+}
+
+# Drop the line whose first field is exactly GUID (a prefix match would also
+# hit a longer GUID or an IP ban starting with the same digits). The file is
+# replaced only when awk succeeded: a failed read must not empty bans.txt.
+# Usage: remove_ban_line GUID FILE
+remove_ban_line() {
+    local guid="$1" file="$2" tmp
+    tmp="$(mktemp "${file}.XXXXXX")" || return 1
+    if awk -v g="$guid" '$1 != g' "$file" > "$tmp"; then
+        chmod --reference="$file" "$tmp" 2>/dev/null || true
+        mv -f "$tmp" "$file"
+    else
+        rm -f "$tmp"
+        return 1
+    fi
 }
 
 # =============================================================================
