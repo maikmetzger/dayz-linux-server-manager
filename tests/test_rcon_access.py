@@ -50,7 +50,7 @@ class RconAccessTest(unittest.TestCase):
 
     def test_new_instances_are_internal(self):
         self.create()
-        self.assertIn(INTERNAL, self.read(self.cfg))
+        self.assertTrue(self.read(self.cfg).endswith('RConPort 2305\nRestrictRCon 1\n' + INTERNAL))
         self.assertEqual(self.ports(), '2302-2304 27016')
 
     def test_external_on_request(self):
@@ -110,6 +110,14 @@ class RconAccessTest(unittest.TestCase):
         res = self.bash('switch_rcon_access s1 no', check=False)
         self.assertEqual(res.returncode, 1)
         self.assertIn('no RCON settings', res.stderr)
+
+    def test_exported_passwords_do_not_start_an_install(self):
+        self.create()
+        res = subprocess.run(['bash', INSTALLER, '--rcon-access', 's1', 'external'], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                             env=dict(os.environ, DAYZ_MANAGER='1', DAYZ_SERVERS_ROOT=self.root, DAYZ_STEAM_PASS='x', DAYZ_ADMIN_PASS='y'))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn('RConIP', self.read(self.cfg))
+        self.assertIn('mode=0', self.bash('DAYZ_STEAM_PASS=x; parse_args --rebuild-image s1; echo "mode=$CLI_MODE"').stdout)
 
     def test_bad_values_are_refused(self):
         self.create()

@@ -177,8 +177,7 @@ class Missions { class DayZ { template = \"dayzOffline.chernarusplus\"; }; };
     write_file "${cfg_dir}/BEServer_x64.cfg" \
 "RConPassword ${rcon_pass}
 RConPort $((dz_port+3))
-RestrictRCon 1
-"
+RestrictRCon 1"
     chmod 600 "${cfg_dir}/BEServer_x64.cfg"
 
     [[ -f "${cfg_dir}/mods.txt" ]] || write_file "${cfg_dir}/mods.txt" "# one Workshop ID per line\n"
@@ -395,6 +394,9 @@ parse_args() {
     CLI_STEAM_PASS="${CLI_STEAM_PASS:-${DAYZ_STEAM_PASS:-}}"
     CLI_ADMIN_PASS="${CLI_ADMIN_PASS:-${DAYZ_ADMIN_PASS:-}}"
     CLI_RCON_PASS="${CLI_RCON_PASS:-${DAYZ_RCON_PASS:-}}"
+
+    # Other actions on an existing instance: exported passwords must not turn them into an install
+    [[ -z "${CLI_REBUILD}${CLI_RCON_ACCESS}" ]] || return 0
 
     if [[ -n "${CLI_STEAM_USER}" || -n "${CLI_STEAM_PASS}" || -n "${CLI_ADMIN_PASS}" || 
           -n "${CLI_NAME}" || -n "${CLI_PORT}" ]]; then
