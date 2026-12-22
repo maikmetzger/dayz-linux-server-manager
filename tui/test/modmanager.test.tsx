@@ -279,22 +279,63 @@ test("a failed sync keeps [SYNC NEEDED] and says why", async () => {
   expect(await exists("data/config/.needs_sync")).toBe(true)
 })
 
-test("new CE files after a sync offer the classic link dialog", async () => {
+test("new CE files after a sync open the link checklist", async () => {
   const app = setup()
-  await mkdir(join(dir, "data", "serverfiles", "mpmissions", "dayzOffline.chernarusplus"), { recursive: true })
+  const mission = join(dir, "data", "serverfiles", "mpmissions", "dayzOffline.chernarusplus")
+  await mkdir(mission, { recursive: true })
   await writeFile(join(dir, "data", "config", "serverDZ.cfg"), 'class Missions { class DayZ { template="dayzOffline.chernarusplus"; }; };\n')
-  app.runner.python["ce_scanner.py"] = {
-    code: 0,
-    stdout: JSON.stringify([{ mod_id: CF, mod_name: "CF", filename: "types.xml", ce_type: "types", status: "new", ignored: false }]),
-    stderr: "",
-  }
+  const source = join(dir, "cf_types.xml")
+  await writeFile(source, '<types><type name="Thing"><nominal>1</nominal></type></types>\n')
+  const scan = [
+    { mod_id: CF, mod_name: "CF", file_path: source, filename: "types.xml", ce_type: "types", status: "new", linked_filename: "", modified: false, ignored: false },
+    { mod_id: VPP, mod_name: "VPP", file_path: source, filename: "spawn.xml", ce_type: "spawnabletypes", status: "new", linked_filename: "", modified: false, ignored: false },
+  ]
+  app.runner.python["ce_scanner.py"] = { code: 0, stdout: JSON.stringify(scan), stderr: "" }
+  app.runner.python["xml_parser.py"] = { code: 0, stdout: "ok", stderr: "" }
   const t = await openMods(app)
   await t.mockInput.pressKey("s")
   await tick(60)
-  expect(await frame(t)).toContain("1 new CE file found. Link them now? (classic)")
+  expect(await frame(t)).toContain("2 new CE files found. Choose which to link now?")
   await t.mockInput.pressKey("y")
-  await tick(30)
-  expect(app.legacy.at(-1)).toEqual({ action: "ce-link", instance: "alpha" })
+  let text = await frame(t)
+  expect(text).toContain("NEW CE FILES")
+  expect(text).toContain("2 of 2 checked")
+  await t.mockInput.pressArrow("down")
+  await t.mockInput.pressKey(" ") // uncheck VPP
+  expect(await frame(t)).toContain("1 of 2 checked")
+  await t.mockInput.pressKey("l")
+  await tick(80)
+  text = await frame(t)
+  expect(text).toContain("1 file active after the next restart.")
+  expect(await Bun.file(join(mission, "CustomCE", "types", `${CF}_types.xml`)).exists()).toBe(true)
+  expect(await Bun.file(join(mission, "CustomCE", "spawnabletypes", `${VPP}_spawn.xml`)).exists()).toBe(false)
+  const add = app.runner.pythonCalls("xml_parser.py").map((c) => c.cmd.slice(2)).find((a) => a[0] === "add-ce-file")
+  expect(add).toEqual(["add-ce-file", join(mission, "cfgeconomycore.xml"), `${CF}_types.xml`, "types", "CustomCE/types"])
+  expect(app.legacy).toEqual([])
+})
+
+test("removing a mod with linked CE files asks to unlink each", async () => {
+  const app = setup()
+  const mission = join(dir, "data", "serverfiles", "mpmissions", "dayzOffline.chernarusplus")
+  await mkdir(mission, { recursive: true })
+  await writeFile(join(dir, "data", "config", "serverDZ.cfg"), 'template="dayzOffline.chernarusplus";\n')
+  const scan = [{ mod_id: COT, mod_name: "COT", file_path: "/x/types.xml", filename: "types.xml", ce_type: "types",
+    status: "linked", linked_filename: `${COT}_types.xml`, modified: false, ignored: false }]
+  app.runner.python["ce_scanner.py"] = { code: 0, stdout: JSON.stringify(scan), stderr: "" }
+  app.runner.python["xml_parser.py"] = { code: 0, stdout: "Success", stderr: "" }
+  const t = await openMods(app)
+  await t.mockInput.pressArrow("down")
+  await t.mockInput.pressArrow("down") // COT (disabled)
+  await t.mockInput.pressKey("r")
+  await t.mockInput.pressKey("y")
+  await tick(60)
+  expect(await frame(t)).toContain(`Unlink types.xml?`)
+  await t.mockInput.pressEnter() // default yes
+  await tick(60)
+  const remove = app.runner.pythonCalls("xml_parser.py").map((c) => c.cmd.slice(2)).find((a) => a[0] === "remove-ce-file")
+  expect(remove).toEqual(["remove-ce-file", join(mission, "cfgeconomycore.xml"), `${COT}_types.xml`])
+  expect(await modsTxt()).not.toContain(COT)
+  expect(app.legacy).toEqual([])
 })
 
 test("q with a pending sync asks first", async () => {

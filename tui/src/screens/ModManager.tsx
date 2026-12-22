@@ -1,7 +1,7 @@
 // Mod Manager of one instance: load order, client/server type, add, remove,
 // sync into the container. Port of mod_manager in server-manager.sh; mod
-// details are ModDetails, the CE file dialogs still open the classic screens.
-import { createSignal, For, onMount, Show } from "solid-js"
+// details are ModDetails, new CE files after a sync the CeLink checklist.
+import { createSignal, For, Match, onMount, Show, Switch } from "solid-js"
 import { isRunning, statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import type { ModType } from "../domain/mods"
@@ -14,6 +14,8 @@ import { Table, type Cell, type Column } from "../ui/Table"
 import { useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
 import { SCROLLBAR, theme } from "../ui/theme"
+import { CeService, type CeFile } from "../domain/ce"
+import { CeLink, cleanupModCeFiles } from "./CeLink"
 import { ModDetails } from "./ModDetails"
 
 const OUTPUT_LINES = 200 // kept lines of sync output, older ones scroll away
@@ -73,6 +75,8 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
   const [busy, setBusy] = createSignal("")
   /** Steam details shown instead of the list; adding: Enter there adds the mod. */
   const [details, setDetails] = createSignal<{ id: string; adding: boolean }>()
+  /** New CE files after a sync, shown as a checklist instead of the list. */
+  const [ceLink, setCeLink] = createSignal<CeFile[]>()
   const [output, setOutput] = createSignal<string[]>([])
 
   const rows = () => state().rows
@@ -159,8 +163,9 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
       return
     }
     if (!(await overlay.confirm("Remove mod", `Remove ${row.name} (${row.id}) from the list?`, "Remove"))) return
-    const linked = (await service.ceFiles(false)).some((f) => f.mod_id === row.id && f.status === "linked")
-    if (linked) await app.openLegacy("ce-cleanup", inst, row.id)
+    const cleanup = await cleanupModCeFiles(new CeService(app.python, inst.dir), await service.ceFiles(false), row.id,
+      (title, message, yes, defaultYes) => overlay.confirm(title, message, yes, defaultYes))
+    if (cleanup.failed.length) await overlay.alert("CE files left active", cleanup.failed.join("\n"), "error")
     const keys = await service.remove(row.id)
     await reload()
     overlay.toast("Mod removed", `Removed: ${row.name} (${keys} key${keys === 1 ? "" : "s"} deleted)`)
@@ -179,8 +184,8 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
       "The mod sync failed (wrong Steam login or a mod that could not be downloaded, see the output). [SYNC NEEDED] stays until a sync succeeds.", "error")
     const fresh = await service.ceFiles(true)
     if (fresh.length > 0 && (await overlay.confirm("New CE files",
-      `${fresh.length} new CE file${fresh.length === 1 ? "" : "s"} found. Link them now? (classic)`, "Link"))) {
-      await app.openLegacy("ce-link", inst)
+      `${fresh.length} new CE file${fresh.length === 1 ? "" : "s"} found. Choose which to link now?`, "Choose", true))) {
+      setCeLink(fresh)
     }
   }
 
@@ -213,7 +218,7 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
   }
 
   useKeys((key) => {
-    if (details()) return
+    if (details() || ceLink()) return
     const count = rows().length
     if (key.name === "up" && count) return void setSelected((s) => (s - 1 + count) % count)
     if (key.name === "down" && count) return void setSelected((s) => (s + 1) % count)
@@ -275,16 +280,21 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
   return (
     <box flexDirection="column" flexGrow={1}>
       <Header title="Mod Manager" instance={inst.name} status={status()} needsSync={state().dirty} busy={busy() || undefined} />
-      <Show when={details()} keyed fallback={list()}>
-        {(shown) => {
-          const listed = rows().find((r) => r.id === shown.id)
-          return (
-            <ModDetails id={shown.id} listedAs={listed ? TYPE_LABEL[listed.type] : undefined}
-              onAdd={shown.adding ? () => void guarded("add", () => addListed(shown.id)) : undefined}
-              onBack={() => setDetails(undefined)} />
-          )
-        }}
-      </Show>
+      <Switch fallback={list()}>
+        <Match when={details()} keyed>
+          {(shown) => {
+            const listed = rows().find((r) => r.id === shown.id)
+            return (
+              <ModDetails id={shown.id} listedAs={listed ? TYPE_LABEL[listed.type] : undefined}
+                onAdd={shown.adding ? () => void guarded("add", () => addListed(shown.id)) : undefined}
+                onBack={() => setDetails(undefined)} />
+            )
+          }}
+        </Match>
+        <Match when={ceLink()} keyed>
+          {(files) => <CeLink instance={inst} files={files} onDone={() => setCeLink(undefined)} />}
+        </Match>
+      </Switch>
     </box>
   )
 }

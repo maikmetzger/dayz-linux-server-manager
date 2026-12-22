@@ -2,10 +2,10 @@
 // terminal over (suspend), bash runs one screen, then the renderer takes it back.
 import { join } from "node:path"
 
-/** Bash screens the new UI still opens: "install" for the installer and steps of
- *  run_mod_action in server-manager.sh (ce-cleanup takes a mod ID). Every main menu
- *  entry has a native screen; run_main_action stays for `--action` from the shell. */
-export type LegacyAction = "install" | "ce-link" | "ce-cleanup" | "modular-loot"
+/** Bash screens the new UI still opens: "install" for the installer and the Modular
+ *  Loot dashboard (run_mod_action in server-manager.sh). Everything else is native;
+ *  run_main_action and run_mod_action stay for `--action` from the shell. */
+export type LegacyAction = "install" | "modular-loot"
 
 export interface TerminalOwner {
   suspend(): Promise<void>

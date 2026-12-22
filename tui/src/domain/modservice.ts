@@ -1,5 +1,6 @@
 // Everything the Mod Manager screen does with files, Python modules, Steam
 // and Docker, without any UI. One instance per opened instance.
+import type { CeFile } from "./ce"
 import { mkdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { dependencyWarning, parseRulesDependencies, reverseDependency } from "./deps"
@@ -28,7 +29,7 @@ export type ModRow = {
 
 export type ModListState = { rows: ModRow[]; dirty: boolean }
 
-export type CeFile = { mod_id: string; mod_name: string; filename: string; ce_type: string; status: string; ignored: boolean }
+export type { CeFile } from "./ce"
 
 export type ModServiceDeps = {
   dir: string

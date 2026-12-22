@@ -265,9 +265,10 @@ Learned on the way:
 1. [x] Mod Manager (toggle, move, add, remove, sync, info, fix mods). Logic in
    `tui/src/domain/modlist.ts` (text edits, parity tested against `lib/mods.sh`), `deps.ts`
    (dependency rules, parity tested), `modfiles.ts`, `steam.ts` and `modservice.ts`; UI in
-   `screens/ModManager.tsx`. The mod details page and the CE file dialogs (link, cleanup) still
-   open the classic screens: `server-manager.sh --action mod-info|ce-link|ce-cleanup --mod ID`,
-   exit code 10 of `mod-info` means "add this mod".
+   `screens/ModManager.tsx`. Mod details are `screens/ModDetails.tsx`; new CE files after a sync
+   open the `screens/CeLink.tsx` checklist, removing a mod unlinks/unmerges its CE files per file
+   (`domain/ce.ts` over `lib/xml_parser.py` and `lib/merge_tracking.py`). Only the Modular Loot
+   dashboard (`--action modular-loot`) and the installer still run in Bash.
 2. [x] Logs (streaming, scrollable): `screens/Logs.tsx` with tabs for `docker logs -f` and the
    profile folder; `screens/FileBrowser.tsx` (port of `lib/file_browser.sh`, logic in
    `domain/files.ts`) is reused by later screens, `screens/LogPane.tsx` follows a log with a filter
