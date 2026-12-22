@@ -285,7 +285,7 @@ Older versions kept each server in a folder under `~/servers`. On the first star
 ```bash
 ./dayz-manager                                   # builds both images from the checkout
 python3 -m pytest tests/                         # launcher, installers, Bash and Python modules
-(cd tui && bun install && bun test && bunx tsc --noEmit)   # UI: domain tests and screen snapshots
+(cd tui && bun install && bun run test && bunx tsc --noEmit)   # UI: domain tests and screen snapshots
 ```
 
 - `tui/` is the app: `src/domain` (no UI, fully testable with fakes), `src/screens`, `src/ui` (own components on top of OpenTUI).
