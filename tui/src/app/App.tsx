@@ -4,6 +4,7 @@ import type { Instance } from "../domain/instances"
 import { KeyProvider } from "../ui/keys"
 import { theme } from "../ui/theme"
 import { OverlayProvider } from "../ui/overlay"
+import { AdminTools } from "../screens/AdminTools"
 import { InstanceSelect } from "../screens/InstanceSelect"
 import { MainMenu } from "../screens/MainMenu"
 import { Logs } from "../screens/Logs"
@@ -14,7 +15,7 @@ import { Wipe } from "../screens/Wipe"
 import { AppProvider, useApp, type AppDeps } from "./context"
 
 /** Native screens of one instance; the main menu opens them by this key. */
-export type InstanceScreen = "mods" | "logs" | "control" | "wipe" | "console"
+export type InstanceScreen = "mods" | "logs" | "control" | "wipe" | "console" | "admin"
 
 /** Which screen is open; screens of one instance carry it. */
 export type Route = { screen: "select" } | { screen: "main" | InstanceScreen; inst: Instance }
@@ -57,6 +58,9 @@ function Screens() {
       </Match>
       <Match when={instanceRoute("console")} keyed>
         {(inst) => <RconConsole instance={inst} onBack={() => setRoute({ screen: "main", inst })} />}
+      </Match>
+      <Match when={instanceRoute("admin")} keyed>
+        {(inst) => <AdminTools instance={inst} onBack={() => setRoute({ screen: "main", inst })} />}
       </Match>
       <Match when={route().screen === "select"}>
         <InstanceSelect onOpen={(inst) => setRoute({ screen: "main", inst })} />

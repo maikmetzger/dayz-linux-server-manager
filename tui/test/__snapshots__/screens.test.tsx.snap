@@ -34,7 +34,7 @@ exports[`main menu snapshot with sync flag and server name 1`] = `
      RCON settings       classic      up here.                                            
      Server control                                                                       
      Mod configs         classic                                                          
-     Admin tools         classic                                                          
+     Admin tools                                                                          
                                                                                           
      RCON console                                                                         
      View logs                                                                            

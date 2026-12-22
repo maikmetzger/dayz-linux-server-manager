@@ -25,7 +25,9 @@ function CellBox(props: { column: Column; cell: Cell; fg?: string; selected?: bo
   const color = () => props.fg ?? (props.selected && props.cell.color === theme.dim ? theme.text : props.cell.color)
     ?? (props.selected ? theme.selectedFg : theme.text)
   return (
+    // flexible cells start from 0: with the text as basis two grow columns would split differently per row
     <box width={props.column.width} flexGrow={props.column.grow ?? (props.column.width ? 0 : 1)}
+      flexBasis={props.column.width ? undefined : 0}
       flexShrink={props.column.width ? 0 : 1} paddingRight={1} height={1} overflow="hidden">
       <text fg={color()} wrapMode="none" truncate>{props.selected ? <strong>{props.cell.text}</strong> : props.cell.text}</text>
     </box>

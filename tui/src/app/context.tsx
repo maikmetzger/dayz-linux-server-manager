@@ -34,6 +34,8 @@ export type AppDeps = {
   watchStats(inst: Instance, onSample: (sample: StatsSample) => void): StreamHandle
   /** BattlEye RCON of one instance (lib/be_rcon.py in its container). */
   rcon(inst: Instance): RconClient
+  /** Steam display name of a Steam64 ID (public profile), the last digits when offline. */
+  steamName(id: string): Promise<string>
   quit(): void
 }
 

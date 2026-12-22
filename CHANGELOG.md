@@ -17,6 +17,10 @@
 - New UI: native Logs screen (live container log with filter, server log file browser with follow, edit via nano with backup, new, delete, restore)
 - New UI: Enter shell (terminal hand-off to `docker exec -it`) and Update server (streamed into the output panel) run natively
 - New UI: native Server control (shutdown with player warning, lock, unlock, performance monitor), Wipe server data (players, vehicles, bases, loot; refused while running) and RCON console (command history, command list)
+- New UI: native Admin tools: live player list (refreshes itself, kick, ban with duration and reason, message), ban list with unban, admin IDs of VPPAdminTools / Community Online Tools / ZomBerry / DayZ Expansion with Steam names, DayZ admin and RCON passwords typed hidden
+
+### Security
+- `rcon.sh` showed the RCON password on the docker command line (visible in `ps`); it now travels in the environment only
 
 ### Changed
 - `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container

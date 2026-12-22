@@ -156,6 +156,8 @@ export type FakeApp = {
   /** Exit code of the next terminal commands. */
   terminalCode: number
   rcon: FakeRcon
+  /** Steam64 ID -> display name for steamName(). */
+  steamProfiles: Record<string, string>
 }
 
 export type FakeAppOptions = { nameCacheFile?: string; rulesFile?: string }
@@ -173,6 +175,7 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
     terminal: [],
     terminalCode: 0,
     rcon: new FakeRcon(),
+    steamProfiles: {},
     deps: undefined as unknown as AppDeps,
   }
   fake.deps = {
@@ -209,6 +212,7 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
     }),
     watchStats: (inst, onSample) => docker.watchStats(inst.container, onSample),
     rcon: () => fake.rcon,
+    steamName: async (id) => fake.steamProfiles[id] ?? id.slice(-6),
     quit: () => {
       fake.quits++
     },

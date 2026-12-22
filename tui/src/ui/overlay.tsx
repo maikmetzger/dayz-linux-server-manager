@@ -22,7 +22,7 @@ type Request =
   | { type: "prompt"; title: string; message: string; options: PromptOptions; done: (value: string | null) => void }
   | { type: "choose"; title: string; message: string; options: string[]; done: (index: number | null) => void }
 
-export type PromptOptions = { initial?: string; placeholder?: string; validate?: (value: string) => string | null }
+export type PromptOptions = { initial?: string; placeholder?: string; validate?: (value: string) => string | null; secret?: boolean }
 
 export type OverlayApi = {
   alert(title: string, message: string, kind?: DialogKind): Promise<void>
