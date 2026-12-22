@@ -9,7 +9,7 @@
   <a href="https://github.com/maikmetzger/dayz-linux-server-manager/actions/workflows/images.yml"><img alt="Build" src="https://github.com/maikmetzger/dayz-linux-server-manager/actions/workflows/images.yml/badge.svg"></a>
   <img alt="Linux" src="https://img.shields.io/badge/Linux-Docker-2496ED?logo=docker&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-Docker%20Desktop-0078D4?logo=windows&logoColor=white">
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-e5484d">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-e5484d"></a>
 </p>
 
 <p align="center">
@@ -314,4 +314,4 @@ Delete the containers of your servers (`x` in the app), then the volume (`docker
 
 ## License
 
-MIT. Built to make hosting DayZ less of a chore.
+[MIT](LICENSE). Built to make hosting DayZ less of a chore.
