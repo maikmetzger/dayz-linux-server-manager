@@ -1,5 +1,5 @@
-# DayZ manager image: the OpenTUI app in tui/ (Bun) and the classic Bash TUI
-# plus everything they call (Python 3, docker CLI with compose and buildx, curl
+# DayZ manager image: the OpenTUI app in tui/ (Bun)
+# plus everything it calls (Python 3, docker CLI with compose and buildx, curl
 # for the Steam API, nano as file editor, socat for the Docker Desktop socket
 # relay, see exec_as_owner in lib/stack.sh).
 # Build context is the repository root (see lib/stack.sh, ensure_manager_image).

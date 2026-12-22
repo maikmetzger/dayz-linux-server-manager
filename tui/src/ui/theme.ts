@@ -25,7 +25,7 @@ export const theme = {
   warn: "#f5a742",
   error: "#ff6b6b",
   info: "#5c9cf5",
-  /** Mod types, same hues as MOD_CL / MOD_SV in lib/colors.sh. */
+  /** Mod types. */
   client: "#47bcff",
   server: "#ff7a6e",
 } as const

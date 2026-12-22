@@ -5,6 +5,7 @@
 // arguments: arguments show up in ps.
 import { rm, stat } from "node:fs/promises"
 import { basename, join, relative, resolve } from "node:path"
+import { firstLine } from "./docker"
 import type { Instance } from "./instances"
 import type { ProcessRunner, RunResult } from "./process"
 
@@ -17,6 +18,8 @@ export type InstallForm = {
   steamPass: string
   adminPass: string
   rconPass: string
+  /** External RCON tools may connect; off: only the manager. */
+  rconExternal: boolean
   start: boolean
 }
 
@@ -61,7 +64,7 @@ export function defaultForm(instances: Instance[], hostNetwork = defaultHostNetw
   while (queries.has(query) || [port, ...instances.map((i) => portOf(i.port))].some((base) => inGameRange(query, base))) query++
   return {
     name: `server${n}`, hostNetwork, port: String(port), queryPort: String(query),
-    steamUser: "", steamPass: "", adminPass: randomSecret(), rconPass: randomSecret(), start: true,
+    steamUser: "", steamPass: "", adminPass: randomSecret(), rconPass: randomSecret(), rconExternal: false, start: true,
   }
 }
 
@@ -127,7 +130,7 @@ export function checkField(form: InstallForm, field: InstallField, instances: In
   }
 }
 
-export const FORM_FIELDS: InstallField[] = ["name", "hostNetwork", "port", "queryPort", "steamUser", "steamPass", "adminPass", "rconPass", "start"]
+export const FORM_FIELDS: InstallField[] = ["name", "hostNetwork", "port", "queryPort", "steamUser", "steamPass", "adminPass", "rconPass", "rconExternal", "start"]
 
 /** All problems of the form, by field. */
 export function checkForm(form: InstallForm, instances: Instance[]): Partial<Record<InstallField, string>> {
@@ -146,6 +149,7 @@ export function installCommand(appDir: string, form: InstallForm): { cmd: string
     "--name", form.name, "--port", form.port, "--query-port", form.queryPort,
     form.hostNetwork ? "--host-net" : "--no-host-net", "--steam-user", form.steamUser.trim(),
   ]
+  if (form.rconExternal) cmd.push("--rcon-external")
   if (!form.start) cmd.push("--no-start")
   return { cmd, env: { DAYZ_STEAM_PASS: form.steamPass, DAYZ_ADMIN_PASS: form.adminPass, DAYZ_RCON_PASS: form.rconPass } }
 }
@@ -158,7 +162,12 @@ export function rebuildCommand(appDir: string, inst: Instance, recreate: boolean
   return cmd
 }
 
-/** Color, cursor and charset codes of the Bash helpers (lib/colors.sh, the exit trap). */
+/** Switches who can reach RCON (BEServer_x64.cfg and, in bridge mode, the published port). */
+export function rconAccessCommand(appDir: string, inst: Instance, external: boolean): string[] {
+  return ["bash", join(appDir, "install-dayz-docker.sh"), "--rcon-access", basename(inst.dir), external ? "external" : "internal"]
+}
+
+/** Color, cursor and charset codes of the Bash helpers (lib/colors.sh) and of docker. */
 const TERMINAL_CODES = /\x1b(\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][A-Za-z0-9])|[\x0e\x0f]/g
 
 export function stripTerminalCodes(line: string): string {
@@ -185,8 +194,13 @@ export class InstanceAdmin {
     return this.runner.run(rebuildCommand(this.appDir, inst, recreate), { onLine: plain(onLine) })
   }
 
-  /** Stops and removes the container, then the instance folder with all its data
-   *  (delete_instance_dir). Refuses folders outside the servers root or without the marker. */
+  /** Applies after the next restart of the server. Throws with the script's message when it fails. */
+  async setRconAccess(inst: Instance, external: boolean): Promise<void> {
+    const res = await this.runner.run(rconAccessCommand(this.appDir, inst, external))
+    if (res.code !== 0) throw new Error(stripTerminalCodes(firstLine(res.stderr)) || `The installer ended with code ${res.code}.`)
+  }
+
+  /** Stops and removes the container, then the instance folder with all its data. Refuses folders outside the servers root or without the marker. */
   async delete(inst: Instance, onLine: (line: string) => void): Promise<void> {
     const dir = resolve(inst.dir)
     const inside = relative(resolve(this.serversRoot), dir)

@@ -1,13 +1,12 @@
-// Edits of mods.txt / servermods.txt as pure text functions. They follow the
-// Bash functions in lib/mods.sh line by line, so both UIs write the same
-// files (tui/test/modlist-parity.test.ts runs both and compares).
+// Edits of mods.txt / servermods.txt as pure text functions. The
+// exact output is pinned in test/fixtures/modlist.json.
 import type { ModType } from "./mods"
 
 const escape = (id: string) => id.replace(/[^0-9]/g, "")
 /** Lines with the ID, commented out or not (grep "^\s*#?\s*ID\s*$"). */
 const anyLine = (id: string) => new RegExp(`^\\s*#?\\s*${escape(id)}\\s*$`)
 
-/** Lines as bash mapfile reads them: no trailing empty entry for the final newline. */
+/** Lines without the trailing empty entry for the final newline. */
 function toLines(text: string): string[] {
   if (text === "") return []
   const lines = text.split("\n")
@@ -15,12 +14,12 @@ function toLines(text: string): string[] {
   return lines
 }
 
-/** printf "%s\n" "${lines[@]}": every line ends with a newline. */
+/** Every line ends with a newline. */
 function fromLines(lines: string[]): string {
   return lines.map((l) => l + "\n").join("")
 }
 
-/** append_line in lib/utils.sh: adds a newline first when the file lacks one. */
+/** Adds a newline first when the file lacks one. */
 export function appendLine(text: string, line: string): string {
   const sep = text.length > 0 && !text.endsWith("\n") ? "\n" : ""
   return text + sep + line + "\n"

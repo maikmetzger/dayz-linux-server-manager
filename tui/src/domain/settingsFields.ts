@@ -1,8 +1,7 @@
 // Field tables of the settings editor: categories, defaults, descriptions and
 // validation rules of serverDZ.cfg and BEServer_x64.cfg. A copy of the
-// SERVERDZ_* and BESERVER_* arrays in lib/config.sh; test/settings-parity.test.ts
-// keeps both in step. Rules: "int:1-127", "float:0.1-64", "bool", "string:0-32",
-// "enum:Short,Full" (same format as the Bash editor).
+// Rules: "int:1-127", "float:0.1-64", "bool", "string:0-32",
+// "enum:Short,Full".
 
 export interface SettingsCategory {
   id: string
@@ -106,6 +105,10 @@ export const SERVERDZ: SettingsFile = {
     vonCodecQuality: "20",
   },
   memos: {
+    BattlEye: "BattlEye anti-cheat (1=on)",
+    enableCfgGameplayFile: "Use cfggameplay.json of the mission (1=yes)",
+    storeHouseStateDisabled: "Do not save the state of houses and doors (true/false)",
+    lootHistory: "Kept persistence history files",
     MaxPing: "Kick player threshold (ms)",
     adminLogBuildActions: "Log basebuilding (build/dismantle)",
     adminLogPlacement: "Log placement actions (traps/tents)",
@@ -237,21 +240,27 @@ export const SERVERDZ: SettingsFile = {
   },
 }
 
+/** Row of the RCON settings that is not a key of the file: who can reach RCON.
+ *  Stored as RConIP plus the published port (InstanceAdmin.setRconAccess). */
+export const RCON_ACCESS = "Access"
+
 export const BESERVER: SettingsFile = {
   id: "BEServer",
   file: "BEServer_x64.cfg",
   format: "beserver",
   categories: [
-    { id: "RCON", label: "RCON Settings", keys: ["RConPassword", "RConPort", "RestrictRCon"] },
+    { id: "RCON", label: "RCON Settings", keys: [RCON_ACCESS, "RConPassword", "RConPort", "RestrictRCon"] },
   ],
   defaults: {
+    [RCON_ACCESS]: "manager only",
     RConPassword: "",
-    RConPort: "2302",
+    RConPort: "game port + 3",
     RestrictRCon: "1",
   },
   memos: {
+    [RCON_ACCESS]: "Who can use RCON: only this manager, or external tools (BattleMetrics, CFTools, ...) as well",
     RConPassword: "Password for Remote Admin (RCON)",
-    RConPort: "Port for RCON connections (usually GamePort)",
+    RConPort: "UDP port for RCON connections (usually game port + 3)",
     RestrictRCon: "Restrict RCON to whitelisted IPs (1=yes)",
   },
   rules: {

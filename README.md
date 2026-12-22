@@ -92,7 +92,7 @@ Many mods ship their own `types.xml`, `events.xml` or spawn files. After a sync 
 
 <img src="docs/images/server-settings.png" alt="Server settings" width="760">
 
-`serverDZ.cfg` as a form, grouped into categories, with the default and an example for every field and checks before anything is written. The RCON settings (`BEServer_x64.cfg`) have their own screen, and mod config files in the profile folder open in a file browser.
+`serverDZ.cfg` as a form, grouped into categories, with the default and an example for every field and checks before anything is written. The RCON settings (`BEServer_x64.cfg`) have their own screen, where you also decide who can reach RCON ([RCON access](#rcon-access)), and mod config files in the profile folder open in a file browser.
 
 ### Admin tools
 
@@ -106,7 +106,7 @@ The live player list with join time, session length, ping and GUID. Kick, ban (m
 
 <img src="docs/images/rcon-console.png" alt="RCON console" width="760">
 
-A BattlEye RCON console with command history and a command list. It runs inside the server container, so the RCON port never has to be open to the outside.
+A BattlEye RCON console with command history and a command list. It runs inside the server container, so it works without opening the RCON port to the outside.
 
 ### Logs
 
@@ -122,7 +122,7 @@ Graceful shutdown with a warning to the players, lock and unlock, and a performa
 
 <img src="docs/images/new-instance.png" alt="New instance form" width="760">
 
-Name, network mode and ports are filled in with free values next to your other servers. Admin and RCON passwords are generated. The install output streams into the screen, and the Steam login is stored only in a file the server can read.
+Name, network mode and ports are filled in with free values next to your other servers. Admin and RCON passwords are generated. RCON is for the manager only unless you open it for external tools here. The install output streams into the screen, and the Steam login is stored only in a file the server can read.
 
 ### Updates
 
@@ -187,12 +187,25 @@ Each server uses a UDP range starting at its game port, plus a query port:
 
 | Port | Default | Use |
 |---|---|---|
-| Game port to game port + 3 | 2302 to 2305 UDP | Game traffic, RCON on game port + 3 |
+| Game port to game port + 2 | 2302 to 2304 UDP | Game traffic |
+| Game port + 3 | 2305 UDP | RCON, only when you open it for external tools |
 | Query port | 27016 UDP | Steam server browser |
 
 - **Linux** (host networking): `dayz-manager ufw <name>` opens the ports in UFW.
 - **Windows** (bridge networking): `dayz-manager firewall <name>` in an administrator PowerShell adds a Windows Firewall rule.
 - Behind a router, forward the same UDP ports to the machine.
+
+### RCON access
+
+Everything in the manager (console, players, bans, shutdown) uses RCON from inside the server container, so new servers keep RCON closed to the outside. If you want to connect tools like BattleMetrics or CFTools:
+
+<img src="docs/images/rcon-access.png" alt="RCON settings with the access row" width="760">
+
+1. Set **RCON access** to `external tools` when you create the server, or later in **RCON settings**, row **Access**.
+2. Restart the server.
+3. Run `dayz-manager ufw <name>` (Windows: `firewall <name>`) again; it now includes the RCON port. Forward that port on your router too.
+
+Anyone who has the RCON password can then control the server, so keep the generated one or use a long one. Switching back to `manager only` closes it again after a restart; delete the firewall rule yourself. Servers from older versions keep RCON open as before until you switch them.
 
 ## Files and backups
 
@@ -234,7 +247,6 @@ Import keeps the server's own `.env`, `.dayz-instance` and `docker-compose.yml`,
 | `dayz-manager migrate` | Move servers from the old `~/servers` folders into the volume (Linux) |
 | `dayz-manager build` | Rebuild the images |
 | `dayz-manager shell` | Shell in the manager container |
-| `dayz-manager classic` | The old Bash menu, while it is being retired |
 
 In the app, every screen lists its keys at the bottom and `?` explains them. Arrow keys move, Enter opens, Esc goes back, `q` quits. The mouse works as well: hover selects, click opens, key hints and buttons are clickable.
 
@@ -274,11 +286,11 @@ The `dayz-manager` launcher starts the manager container with the Docker socket 
 
 - Access to the Docker socket is equivalent to root on the host. Only people who may administer the machine should run the manager.
 - Steam, admin and RCON passwords never appear on a command line or in `docker inspect`; the Steam login lives in a file only the server reads.
-- RCON runs inside the server container and talks to `127.0.0.1`; the RCON port does not need to be reachable from outside.
+- RCON of new servers listens on `127.0.0.1` only (`RConIP`), and its port is neither published nor opened in the firewall until you allow external tools.
 
 ## Upgrading from the folder layout
 
-Older versions kept each server in a folder under `~/servers`. On the first start `dayz-manager` finds them and offers to move them into the volume (or run `dayz-manager migrate`). Running servers are stopped for the copy and can be started again right after. The copy needs as much free space as the old servers use. The old folders are not deleted: they stay as a backup with a `MIGRATED.txt` note.
+Version 1 was a Bash menu (`server-manager.sh`) that ran on the host. Version 2 replaces it: after `git pull` start `./dayz-manager`. Older versions kept each server in a folder under `~/servers`. On the first start `dayz-manager` finds them and offers to move them into the volume (or run `dayz-manager migrate`). Running servers are stopped for the copy and can be started again right after. The copy needs as much free space as the old servers use. The old folders are not deleted: they stay as a backup with a `MIGRATED.txt` note.
 
 ## Development
 
@@ -291,7 +303,7 @@ python3 -m pytest tests/                         # launcher, installers, Bash an
 - `tui/` is the app: `src/domain` (no UI, fully testable with fakes), `src/screens`, `src/ui` (own components on top of OpenTUI).
 - `lib/` holds the Python parsers and the shell helpers the launcher and the containers use.
 - `docker/` has the manager and server images; `.github/workflows/images.yml` tests and publishes them.
-- [`CLAUDE.md`](CLAUDE.md) describes the architecture and conventions, [`docs/PORTING.md`](docs/PORTING.md) the move from the old Bash menu, [`docs/AUDIT.md`](docs/AUDIT.md) the security and reliability audit.
+- [`CLAUDE.md`](CLAUDE.md) describes the architecture and conventions, [`docs/PORTING.md`](docs/PORTING.md) how the app replaced the old Bash menu, [`docs/AUDIT.md`](docs/AUDIT.md) the security and reliability audit.
 
 Issues and pull requests are welcome. Please add a test for every bug fix.
 

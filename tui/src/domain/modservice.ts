@@ -50,7 +50,7 @@ export function parseStatusLine(line: string) {
   return { wsDate: wsDate || "-", syncDate: syncDate || "-", hasUpdate: hasUpdate === "1", reason: reason ?? "" }
 }
 
-/** Synced column text, as _mod_manager_row_values shows it. */
+/** Synced column text. */
 export function syncText(row: Pick<ModRow, "syncDate" | "reason">): string {
   if (row.reason.includes("M")) return "MISSING FILE"
   if (row.reason.includes("D")) return "MISSING LINK"
@@ -169,7 +169,7 @@ export class ModService {
       ["bash", "-c", "/dayz/run.sh fix-mods && /dayz/run.sh fix-servermods"], onLine)
   }
 
-  /** Asks Steam for newer workshop versions and stores the answer (check_all_mod_updates). */
+  /** Asks Steam for newer workshop versions and stores the answer. */
   async checkUpdates(rows: ModRow[]): Promise<number | null> {
     if (rows.length === 0) return 0
     const versions = await this.files.localVersions(rows.map((r) => r.id))

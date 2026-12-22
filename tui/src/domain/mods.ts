@@ -1,5 +1,4 @@
-// Read side of the mod lists (mods.txt, servermods.txt) with the same rules
-// as get_all_mod_ids and get_mod_type in lib/mods.sh.
+// Read side of the mod lists (mods.txt, servermods.txt).
 import { join } from "node:path"
 
 export type ModType = "both" | "client" | "server" | "disabled"
@@ -31,7 +30,7 @@ export function activeIds(text: string): Set<string> {
   return new Set(text.split("\n").map((l) => l.trim()).filter((l) => /^\d+$/.test(l)))
 }
 
-/** `id|name` lines of the shared name cache (save_mod_cache in lib/mods.sh). */
+/** `id|name` lines of the mod name cache. */
 export function parseNameCache(text: string): Map<string, string> {
   const names = new Map<string, string>()
   for (const line of text.split("\n")) {

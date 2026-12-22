@@ -136,7 +136,7 @@ migrate_verify() {
     [[ "${old}" == "${new}" ]]
 }
 
-# Old marker out of the way (the host TUI stops listing it), note left behind
+# Old marker out of the way (the migration is not offered again), note left behind
 migrate_mark_legacy() {
     local legacy_dir="$1" target="$2"
     mv "${legacy_dir}/.dayz-instance" "${legacy_dir}/.dayz-instance.migrated" || return 1

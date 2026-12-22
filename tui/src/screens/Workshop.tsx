@@ -1,4 +1,4 @@
-// Steam Workshop browser. Port of workshop_browser (lib/workshop.sh): search
+// Steam Workshop browser. Search
 // by title or author, sort, page through the results, open the details of a
 // mod and add it to mods.txt together with the mods it needs (frameworks on
 // top of the load order when wanted). The Mod Manager syncs them later.

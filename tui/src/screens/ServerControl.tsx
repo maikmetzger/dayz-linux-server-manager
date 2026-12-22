@@ -1,5 +1,4 @@
-// Server control over RCON. Port of server_control_menu (lib/server_control.sh):
-// shutdown (optionally warning the players first), lock, unlock and a short
+// Server control over RCON. Shutdown (optionally warning the players first), lock, unlock and a short
 // performance sample. The last answer stays visible on the right.
 import { createSignal, Show } from "solid-js"
 import { isRunning, statusLabel } from "../domain/docker"
@@ -15,7 +14,7 @@ import { useOverlay } from "../ui/overlay"
 import { theme } from "../ui/theme"
 
 const MENU_WIDTH = 30
-const WARN_SECONDS = 30 // as the Bash screen: the warning names the real delay
+const WARN_SECONDS = 30 // the warning names the real delay
 const WARN_MESSAGE = `[ADMIN] Server shutting down in ${WARN_SECONDS} seconds!`
 const WARN_PAUSE_MS = WARN_SECONDS * 1000
 const MONITOR_SECONDS = "5" // length of the performance sample

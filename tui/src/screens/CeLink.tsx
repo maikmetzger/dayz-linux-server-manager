@@ -1,5 +1,4 @@
-// Checklist of new CE files after a mod sync. Port of ce_link_files_dialog
-// (lib/mod_config.sh): every file is checked at first, Space or a click
+// Checklist of new CE files after a mod sync. Every file is checked at first, Space or a click
 // toggles one, l links (or merges) the checked ones, Esc skips them all.
 import { createSignal, Show } from "solid-js"
 import { errorText } from "../app/errors"
@@ -107,7 +106,7 @@ export function CeLink(props: { instance: Instance; files: CeFile[]; onDone: () 
 }
 
 /** Unlinks or unmerges the active CE files of one mod before it is removed, asking per file
- *  (cleanup_mod_ce_files). Returns how many were removed. */
+ * . Returns how many were removed. */
 export async function cleanupModCeFiles(
   service: CeService, files: CeFile[], modId: string,
   confirm: (title: string, message: string, yes: string, defaultYes: boolean) => Promise<boolean>,

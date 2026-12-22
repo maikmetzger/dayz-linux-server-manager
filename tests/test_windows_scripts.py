@@ -41,7 +41,7 @@ elif cmd == 'run':
     if '--entrypoint' in args and args[args.index('--entrypoint') + 1] == 'cat':
         print('# launcher from the image')
     elif args[-2:] == ['ports', 'server1']:
-        print('2402 27020')
+        print('2402-2404 27020')
     elif args[-1] == 'app':
         codes = os.environ.get('APP_EXIT', '0').split(',')
         runs = sum(1 for line in state if line == 'app run')
@@ -122,9 +122,9 @@ class WindowsScriptsTest(unittest.TestCase):
                      ['-v', '/var/run/docker.sock:/var/run/docker.sock'], ['-e', 'PUID=1000']):
             self.assertTrue(any(app[i:i + 2] == pair for i in range(len(app))), (pair, app))
         # second start: image and volume are there
-        res, calls = self.pwsh(launcher, 'classic')
+        res, calls = self.pwsh(launcher)
         self.assertFalse(any(c[0] in ('pull', 'volume') and c[1:2] != ['inspect'] for c in calls), calls)
-        self.assertEqual(calls[-1][-1], 'classic')
+        self.assertEqual(calls[-1][-1], 'app')
 
     def test_exit_code_of_the_app_is_passed_on(self):
         res, _ = self.pwsh(self.install_launcher(), APP_EXIT='3')
@@ -152,7 +152,7 @@ class WindowsScriptsTest(unittest.TestCase):
     def test_firewall_reads_the_ports_of_the_instance(self):
         res, calls = self.pwsh(self.install_launcher(), 'firewall', 'server1')
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn('Allow UDP 2402-2405, 27020', res.stdout)
+        self.assertIn('Allow UDP 2402-2404, 27020', res.stdout)
         self.assertNotIn('DAYZ_RUN_AS=1000:1000', calls[-1])
 
     def test_update_replaces_the_launcher_and_the_server_image(self):

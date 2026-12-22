@@ -1,4 +1,4 @@
-// Wiping persistence. Port of wipe_menu (server-manager.sh): four toggles,
+// Wiping persistence. Four toggles,
 // then one execute entry that refuses while the server runs and asks first.
 import { createMemo, createSignal, onMount, Show } from "solid-js"
 import { isRunning, statusLabel } from "../domain/docker"

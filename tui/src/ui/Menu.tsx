@@ -8,7 +8,7 @@ import { MARKER, SCROLLBAR, theme } from "./theme"
 export type MenuItem = Selectable & {
   id: string
   label: string
-  /** Short text after the label, e.g. "[SYNC NEEDED]" or "classic". */
+  /** Short text after the label, e.g. "[SYNC NEEDED]". */
   tag?: string
   tagColor?: string
 }

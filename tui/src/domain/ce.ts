@@ -1,9 +1,6 @@
 // Central Economy files of mods: link them into the mission (CustomCE plus a
 // cfgeconomycore.xml entry) or merge them (random presets, event groups), and
-// undo both. Port of ce_activate_file, register_modular_loot,
-// unregister_modular_loot, merge_ce_file_python and unmerge_ce_file_python
-// (lib/mod_config.sh); the XML work stays in lib/xml_parser.py and
-// lib/merge_tracking.py.
+// undo both. The XML work is in lib/xml_parser.py and lib/merge_tracking.py.
 import { appendFile, copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join, resolve } from "node:path"
 import { firstLine } from "./docker"
@@ -23,7 +20,7 @@ export type CeFile = {
   ignored: boolean
 }
 
-/** Folders of CustomCE, one per linked CE type (setup_modular_loot). */
+/** Folders of CustomCE, one per linked CE type. */
 export const CE_FOLDERS = ["types", "spawnabletypes", "events", "eventspawns"] as const
 
 /** Types merged into one mission file instead of being linked. */
@@ -75,12 +72,12 @@ export const LOCAL_MOD_ID = "LOCAL"
 export type CeBackup = { path: string; when: string; reason: string }
 
 const pad = (n: number) => String(n).padStart(2, "0")
-/** Local time stamp as backup_ce_file writes it: 20250301_101500. */
+/** Local time stamp of a backup: 20250301_101500. */
 export function backupStamp(date: Date): string {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
 }
 
-/** Backups of one file, newest first, at most 20 (list_ce_backups). */
+/** Backups of one file, newest first, at most 20. */
 export function parseBackups(dir: string, filename: string, names: string[]): CeBackup[] {
   const base = filename.replace(/\.xml$/, "")
   const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -164,12 +161,12 @@ export class CeService {
     return res.stdout.trim()
   }
 
-  /** Link or merge, by type (ce_activate_file). */
+  /** Link or merge, by type. */
   async activate(file: CeFile): Promise<string> {
     return isMergeOnly(file.ce_type) ? this.merge(file) : this.link(file)
   }
 
-  /** Removes the registration (the copy in CustomCE stays, as in the Bash TUI). */
+  /** Removes the registration (the copy in CustomCE stays). */
   async unlink(file: CeFile): Promise<void> {
     const mission = await this.mission()
     const name = file.linked_filename || linkedName(file.mod_id, file.filename)
@@ -225,7 +222,7 @@ export class CeService {
     return basename(path)
   }
 
-  // --- ignore list: CustomCE/.ce_ignored.json, keys "<mod id>|<file>" (add_ce_ignore) ---
+  // --- ignore list: CustomCE/.ce_ignored.json, keys "<mod id>|<file>" ---
 
   private async ignoreFile(): Promise<string> {
     return join(await this.mission(), "CustomCE", ".ce_ignored.json")
@@ -279,7 +276,7 @@ export class CeService {
     await this.audit("restore", basename(target), `Restored from: ${basename(backup.path)}`)
   }
 
-  /** data/state/ce_audit.log, as log_ce_action writes it. */
+  /** data/state/ce_audit.log. */
   private async audit(action: string, filename: string, message: string): Promise<void> {
     const dir = join(this.instanceDir, "data", "state")
     await mkdir(dir, { recursive: true })

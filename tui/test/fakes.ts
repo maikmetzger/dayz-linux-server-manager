@@ -4,7 +4,6 @@ import type { Instance } from "../src/domain/instances"
 import type { ProcessRunner, RunOptions, RunResult, StreamHandle } from "../src/domain/process"
 import { createManagerStore } from "../src/state/store"
 import type { AppDeps, InstanceDetails } from "../src/app/context"
-import type { LegacyAction } from "../src/domain/legacy"
 import { ModService } from "../src/domain/modservice"
 import { PythonBridge } from "../src/domain/python"
 import { RconError, type PlayersResult, type RconAction, type RconClient, type RconPlayer, type RconResult } from "../src/domain/rcon"
@@ -145,9 +144,6 @@ export class FakeRcon implements RconClient {
 export type FakeApp = {
   deps: AppDeps
   runner: FakeRunner
-  legacy: { action: LegacyAction; instance?: string; modId?: string }[]
-  /** Exit code the fake classic screens answer with, per action. */
-  legacyCodes: Partial<Record<LegacyAction, number>>
   /** Steam answers for mod names: id -> title. */
   steamNames: Record<string, string>
   quits: number
@@ -170,8 +166,6 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
   const python = new PythonBridge(runner, "/app/lib")
   const fake: FakeApp = {
     runner,
-    legacy: [],
-    legacyCodes: {},
     steamNames: {},
     quits: 0,
     terminal: [],
@@ -199,10 +193,6 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
       reconnectMs: 1,
     }),
     loadDetails: async () => details,
-    openLegacy: async (action, inst, modId) => {
-      fake.legacy.push(modId ? { action, instance: inst?.name, modId } : { action, instance: inst?.name })
-      return fake.legacyCodes[action] ?? 0
-    },
     modService: (inst) => new ModService({
       dir: inst.dir,
       container: inst.container,

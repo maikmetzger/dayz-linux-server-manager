@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path"
 import type { ModFilesText } from "./modlist"
 
 const WORKSHOP_SUBPATH = join("steamapps", "workshop", "content", "221100")
-const MISSION_SEARCH_DEPTH = 6 // same limit as the find fallback in get_mission_path
+const MISSION_SEARCH_DEPTH = 6 // folder levels below the instance
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -87,7 +87,7 @@ export class InstanceModFiles {
     await rm(this.pendingFile, { force: true })
   }
 
-  /** Deletes the server keys a mod brought along (uninstall_mod); returns how many. */
+  /** Deletes the server keys a mod brought along; returns how many. */
   async removeModKeys(id: string): Promise<number> {
     let keys: string[]
     try {
@@ -106,7 +106,7 @@ export class InstanceModFiles {
     return count
   }
 
-  /** {id: installed version} for workshop_search.py --check-updates (get_mod_local_version). */
+  /** {id: installed version} for workshop_search.py --check-updates. */
   async localVersions(ids: string[]): Promise<Record<string, number>> {
     const workshop = await this.workshopDir()
     const versions: Record<string, number> = {}
@@ -119,7 +119,7 @@ export class InstanceModFiles {
   }
 }
 
-/** template = "..." from serverDZ.cfg, any spelling DayZ accepts (get_mission_path). */
+/** template = "..." from serverDZ.cfg, any spelling DayZ accepts. */
 export function missionTemplate(cfg: string): string | null {
   return /template\s*=\s*"([^"]+)"/i.exec(cfg)?.[1] ?? null
 }
@@ -141,7 +141,7 @@ async function findEconomyDir(dir: string, depth: number): Promise<string | null
   return null
 }
 
-/** Mission folder of an instance, null when there is none (get_mission_path in lib/utils.sh). */
+/** Mission folder of an instance, null when there is none. */
 export async function missionPath(instanceDir: string): Promise<string | null> {
   const cfgCandidates = ["data/config/serverDZ.cfg", "data/serverfiles/serverDZ.cfg", "serverfiles/serverDZ.cfg", "serverDZ.cfg"]
   for (const rel of cfgCandidates) {

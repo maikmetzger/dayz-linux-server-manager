@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-mod status lines for the Mod Manager table.
 
-Reads the update cache JSON (get_cached_update_info in lib/workshop.sh) from
+Reads the update cache JSON from
 stdin and prints one line per requested mod ID, in the given order:
 
     WS_DATE|SYNC_DATE|INSTALL_DATE|HAS_UPDATE|REASON

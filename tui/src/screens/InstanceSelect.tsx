@@ -1,5 +1,5 @@
 // First screen: all instances with their live container status. New
-// instances, image rebuilds and deletion (the installer menu) happen here too.
+// instances, image rebuilds and deletion happen here too.
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js"
 import { errorText } from "../app/errors"
 import { InstanceAdmin } from "../domain/install"
@@ -146,21 +146,15 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
       case "n": return void setCreating(true)
       case "b": return void rebuild()
       case "x": case "delete": return void remove()
-      case "i": return void openInstaller()
       case "u": return void updateManager()
       case "r": return void store.refresh()
       case "q": case "escape": return app.quit()
       case "?": return void overlay.alert("Keys",
         "Up/Down select, Enter open an instance, n new instance, b rebuild the server image of the selected one, " +
-        "x delete it, r reload the list, u update the manager, q quit. i opens the classic installer (containers without an instance folder). " +
+        "x delete it, r reload the list, u update the manager, q quit. " +
         "The status updates by itself while the screen is open.")
     }
   })
-
-  async function openInstaller() {
-    await app.openLegacy("install")
-    await store.refresh()
-  }
 
   const dims = useScreenSize()
   const count = () => store.instances().length

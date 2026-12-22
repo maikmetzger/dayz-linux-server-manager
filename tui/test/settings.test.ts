@@ -19,7 +19,7 @@ afterEach(() => rm(dir, { recursive: true, force: true }))
 
 const service = () => new SettingsService(new PythonBridge(bunRunner, join(ROOT, "lib")), dir)
 
-test("rules and hints follow the Bash editor", () => {
+test("rules and hints", () => {
   expect(parseRule("int:1-127")).toEqual({ type: "int", min: 1, max: 127 })
   expect(parseRule("float:0.1-64")).toEqual({ type: "float", min: 0.1, max: 64 })
   expect(parseRule("enum:Short,Full")).toEqual({ type: "enum", values: ["Short", "Full"] })

@@ -1,5 +1,5 @@
 // Directory listings and small file operations for the file browser (logs,
-// mod configs). Port of lib/file_browser.sh; no UI code in here.
+// mod configs). No UI code in here.
 import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
@@ -41,7 +41,7 @@ function byKindAndName(a: FileEntry, b: FileEntry): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
 }
 
-/** Entries of a folder, folders first; hidden names are skipped like in the Bash browser. */
+/** Entries of a folder, folders first; hidden names are skipped. */
 export async function listDir(dir: string, options: ListOptions = {}): Promise<FileEntry[]> {
   const names = (await readdir(dir)).filter((name) => !name.startsWith("."))
   const entries: FileEntry[] = []
@@ -68,7 +68,7 @@ export async function listDir(dir: string, options: ListOptions = {}): Promise<F
 const KIB = 1024
 const MIB = KIB * KIB
 
-/** Bytes as "3.1M", "1.9K" or "10B", same as _fb_size_str (rounded down to one decimal). */
+/** Bytes as "3.1M", "1.9K" or "10B" (rounded down to one decimal). */
 export function sizeText(bytes: number): string {
   const tenth = (value: number, unit: number) => `${Math.floor(value / unit)}.${Math.floor((value % unit) * 10 / unit)}`
   if (bytes > MIB) return `${tenth(bytes, MIB)}M`
@@ -113,7 +113,7 @@ export async function restoreBackup(path: string): Promise<string> {
   return original
 }
 
-/** Keeps a copy as FILE.bak before an edit (fb_edit_file_nano). */
+/** Keeps a copy as FILE.bak before an edit. */
 export async function backupBeforeEdit(path: string): Promise<void> {
   await copyFile(path, `${path}.bak`)
 }

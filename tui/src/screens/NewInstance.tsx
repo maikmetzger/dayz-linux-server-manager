@@ -1,7 +1,5 @@
-// New instance: the questions of tui_create_instance (install-dayz-docker.sh)
-// as one form that is checked while it is filled in, then the installer runs
-// in CLI mode with its output streamed below. Port of the "Create NEW
-// Instance" entry of the installer menu.
+// New instance: one form that is checked while it is filled in, then
+// install-dayz-docker.sh runs with its output streamed below.
 import { createMemo, createSignal, Show } from "solid-js"
 import { errorText } from "../app/errors"
 import { useApp } from "../app/context"
@@ -23,7 +21,13 @@ const COLUMNS: Column[] = [
 const LABELS: Record<InstallField, string> = {
   name: "Name", hostNetwork: "Network", port: "Game ports", queryPort: "Query port",
   steamUser: "Steam user", steamPass: "Steam password", adminPass: "Admin password",
-  rconPass: "RCON password", start: "Start after install",
+  rconPass: "RCON password", rconExternal: "RCON access", start: "Start after install",
+}
+
+/** Value column of switches that are not a plain yes/no: [on, off]. */
+const BOOLEAN_TEXT: Partial<Record<InstallField, [string, string]>> = {
+  hostNetwork: ["host (recommended)", "bridge"],
+  rconExternal: ["external tools", "manager only"],
 }
 
 const SECRET: InstallField[] = ["steamPass", "adminPass", "rconPass"]
@@ -32,7 +36,7 @@ const OUTPUT_LINES = 400 // kept lines of installer output
 /** Value column of one field; passwords as dots unless shown. */
 export function fieldText(form: InstallForm, field: InstallField, show: boolean): string {
   const value = form[field]
-  if (typeof value === "boolean") return field === "hostNetwork" ? (value ? "host (recommended)" : "bridge") : value ? "yes" : "no"
+  if (typeof value === "boolean") return BOOLEAN_TEXT[field]?.[value ? 0 : 1] ?? (value ? "yes" : "no")
   if (field === "port" && /^\d+$/.test(value)) return `${value}-${Number(value) + 3} udp`
   if (SECRET.includes(field) && !show) return value ? "•".repeat(Math.min(value.length, 20)) : ""
   return value
@@ -60,6 +64,7 @@ export function NewInstance(props: { onDone: (created?: string) => void }) {
     const empty = typeof form()[f] === "string" && !form()[f]
     const note = problem ? { text: empty ? "required" : problem, color: empty ? theme.faint : theme.error }
       : generated().includes(f as "adminPass") ? { text: "random, shown after the install", color: theme.faint }
+      : f === "rconExternal" ? { text: form().rconExternal ? "port open for BattleMetrics, CFTools, ..." : "Enter opens it for BattleMetrics, CFTools, ...", color: theme.faint }
       : { text: "" }
     return [{ text: LABELS[f], color: theme.dim }, { text: fieldText(form(), f, show()) }, note]
   }))
@@ -140,7 +145,7 @@ export function NewInstance(props: { onDone: (created?: string) => void }) {
           <Show when={phase() === "form"}>
             <text fg={theme.faint} wrapMode="word">
               The instance goes into the volume as {form().name}/. The Steam account must own DayZ; its password is kept in
-              data/config/.steam.env, readable only by the server. Open the UDP ports on the host: ./dayz-manager ufw {form().name}
+              data/config/.steam.env, readable only by the server. Open the UDP ports on the host: dayz-manager ufw {form().name}
             </text>
           </Show>
         </Panel>

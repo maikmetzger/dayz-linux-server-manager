@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Docker } from "../src/domain/docker"
-import { parseAdminPassword, parseBeConfig, Rcon, rconArgs, readCredentials, RconError } from "../src/domain/rcon"
+import { isRconExternal, parseAdminPassword, parseBeConfig, Rcon, rconArgs, readCredentials, RconError } from "../src/domain/rcon"
 import { FakeRunner, instance } from "./fakes"
 
 let dir: string
@@ -18,6 +18,12 @@ test("BEServer config and admin password", () => {
   expect(parseBeConfig("RConPassword x")).toEqual({ port: null, password: "x" })
   expect(parseAdminPassword('hostname = "x";\npasswordAdmin = "adm";')).toBe("adm")
   expect(parseAdminPassword("")).toBe("")
+})
+
+test("RCON is internal only with a loopback RConIP", () => {
+  expect(isRconExternal("127.0.0.1")).toBe(false)
+  expect(isRconExternal(undefined)).toBe(true)
+  expect(isRconExternal("0.0.0.0")).toBe(true)
 })
 
 test("credentials: port from the config or game port + 3", async () => {

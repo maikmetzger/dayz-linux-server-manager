@@ -18,7 +18,6 @@ $ErrorActionPreference = 'Stop'
 
 # Owner of the instance files; the published server image is built for it
 $Owner = '1000:1000'
-$GamePortExtra = 3    # a server uses its game port and the 3 above it (DAYZ_PORT_RANGE_EXTRA)
 $RestartExitCode = 75 # the UI pulled a new image (RESTART_EXIT_CODE in tui/src/domain/update.ts)
 
 function Get-Setting([string]$Name, [string]$Default) {
@@ -44,13 +43,13 @@ DayZ Manager
 
 USAGE:
   dayz-manager                    Open the server manager
-  dayz-manager classic            Open the old Bash menu (being retired)
   dayz-manager update             Pull the new manager image and update this launcher
   dayz-manager install [OPTIONS]  Create an instance without the UI (see: install --help)
   dayz-manager export NAME DIR [--all]
                                   Copy instance files to DIR (--all adds the game files)
   dayz-manager import NAME DIR    Copy DIR into the instance (server stopped)
-  dayz-manager firewall NAME      Allow the instance's UDP ports in Windows Firewall (as administrator)
+  dayz-manager firewall NAME      Allow the instance's UDP ports in Windows Firewall (as administrator;
+                                  the RCON port only when external RCON access is on)
   dayz-manager build              Rebuild the server image
   dayz-manager shell              Shell in the manager container
   dayz-manager help               This help
@@ -187,12 +186,11 @@ function Import-Instance([string[]]$Arguments) {
     Invoke-ManagerRoot (Get-FullPath $Arguments[1]) '/transfer' @('import', $Arguments[0])
 }
 
-# UDP ports of an instance as Windows Firewall wants them: "2302-2305", "27016"
+# UDP ports the manager lists for an instance ("2302-2304 27016"), as an array for Windows Firewall
 function Get-FirewallPorts([string]$Ports) {
-    $parts = "$Ports".Trim() -split '\s+'
-    if ($parts.Count -ne 2 -or $parts[0] -notmatch '^\d+$' -or $parts[1] -notmatch '^\d+$') { throw "Unexpected ports: '$Ports'" }
-    $game = [int]$parts[0]
-    return @("$game-$($game + $GamePortExtra)", $parts[1])
+    $parts = @("$Ports".Trim() -split '\s+')
+    foreach ($part in $parts) { if ($part -notmatch '^\d+(-\d+)?$') { throw "Unexpected ports: '$Ports'" } }
+    return $parts
 }
 
 function Open-Firewall([string[]]$Arguments) {
@@ -225,7 +223,6 @@ function Start-App {
 function Invoke-Main {
     switch ($Command) {
         { $_ -in 'start', 'app', 'preview' } { Start-App }
-        { $_ -in 'classic', 'tui' } { Initialize-Stack; Invoke-Manager $true @('classic') }
         'install' { Initialize-Stack; Invoke-Manager $true (@('install') + $Rest) (Get-PasswordArgs) }
         'update' { Update-Manager; $script:ExitCode = 0 }
         'build' { Initialize-Stack $true; $script:ExitCode = 0 }

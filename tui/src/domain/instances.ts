@@ -29,7 +29,7 @@ export function parseKeyValue(text: string): Record<string, string> {
   return result
 }
 
-/** Marker values win, .env fills gaps (same order as collect_presets_from_dir). */
+/** Marker values win, .env fills gaps. */
 export function instanceFromFiles(dir: string, folder: string, marker: string, env: string): Instance {
   const m = parseKeyValue(marker)
   const e = parseKeyValue(env)

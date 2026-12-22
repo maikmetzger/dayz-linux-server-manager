@@ -1,6 +1,7 @@
 # Porting Plan: OpenTUI Manager in Docker
 
-Status: **phase 2 done**. The Bash TUI runs in the manager container (default), the new UI runs as `./dayz-manager preview` with instance list and start/stop/restart; other screens open the Bash TUI.
+Status: **done** with 2.0.0. The new UI is the only one; the Bash TUI (`server-manager.sh`, `rcon.sh` and
+their libraries) was removed. This document is kept as the record of the plan; files it names may be gone.
 
 ## 1. Goal
 
@@ -314,9 +315,9 @@ regression tests ported where they exist.
 - [x] `install.ps1` (Windows): check Docker Desktop, create volume, pull images, create launcher,
       default to bridge mode, hint or rule for Windows Firewall UDP ports
 - [x] "Update manager" action (`docker pull` + restart)
-- [ ] Remove the Bash TUI, update `CLAUDE.md` rules and `README.md` requirements
-      (done in part: the new UI is the default, rules and README are updated; the Bash TUI stays as
-      `dayz-manager classic` until a real end to end run on Docker and Steam has passed)
+- [x] Remove the Bash TUI, update `CLAUDE.md` rules and `README.md` requirements. Behavior the UI took
+      over from it is pinned in tests (`tui/test/fixtures/modlist.json` was recorded from the Bash functions).
+      A real end to end run on Docker with Steam is still to be done
 
 Changes against the plan:
 

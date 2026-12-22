@@ -23,6 +23,7 @@ case "$1" in
     pull) echo "pulled $2" >> "$STATE" ;;
     volume) exit 0 ;;
     run) [[ " $* " == *" --entrypoint tar "* ]] && cat "$NEW_FILES"
+         [[ "$*" == *" ports server1" ]] && echo "2302-2304 27016"
          # exit codes of the app runs, one per line (APP_EXITS), 0 when none is left
          if [[ "${@: -1}" == app && -s "${APP_EXITS:-/nonexistent}" ]]; then
              code="$(head -n1 "$APP_EXITS")"; sed -i 1d "$APP_EXITS"; exit "$code"
@@ -77,9 +78,30 @@ class LauncherTest(unittest.TestCase):
         self.assertTrue(runs[-1].endswith(f'{MANAGER} app'), runs)
         self.assertIn('-e DAYZ_REMOTE_SERVER_IMAGE=ghcr.io/maikmetzger/dayz-server:latest', runs[-2])
         # pulled once: the next start uses the local image
-        res, calls = self.run_launcher('classic')
+        res, calls = self.run_launcher()
         self.assertFalse(any(c.startswith('docker pull') for c in calls), calls)
-        self.assertTrue(calls[-1].endswith(f'{MANAGER} classic'), calls)
+        self.assertTrue(calls[-1].endswith(f'{MANAGER} app'), calls)
+
+    def test_the_old_bash_menu_is_gone(self):
+        self.run_launcher()  # pulls, so the calls file exists
+        res = subprocess.run(['bash', os.path.join(self.home, 'dayz-manager'), 'classic'], capture_output=True, text=True,
+                             env=self.env, stdin=subprocess.DEVNULL)
+        self.assertEqual(res.returncode, 1)
+        self.assertNotIn('classic', res.stdout)
+
+    def test_ufw_opens_the_ports_the_manager_lists(self):
+        ufw = os.path.join(self.tmp, 'bin', 'ufw')
+        with open(ufw, 'w') as f:
+            f.write('#!/bin/sh\necho "ufw $*" >> "$CALLS"\n')
+        os.chmod(ufw, 0o755)
+        sudo = os.path.join(self.tmp, 'bin', 'sudo')
+        with open(sudo, 'w') as f:
+            f.write('#!/bin/sh\nexec "$@"\n')
+        os.chmod(sudo, 0o755)
+        res, calls = self.run_launcher('ufw', 'server1')
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual([c for c in calls if c.startswith('ufw')],
+                         ['ufw allow 2302:2304/udp comment DayZ server1', 'ufw allow 27016/udp comment DayZ server1'])
 
     def new_launcher_files(self):
         new = os.path.join(self.tmp, 'new')

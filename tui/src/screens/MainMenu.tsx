@@ -105,7 +105,7 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
     }
   }
 
-  /** Shell and update need the server running, like the Bash menu checks. */
+  /** Shell and update need the server running. */
   async function requireRunning(what: string): Promise<boolean> {
     if (isRunning(status())) return true
     await overlay.alert("Not running", `The server must be running to ${what}.`)

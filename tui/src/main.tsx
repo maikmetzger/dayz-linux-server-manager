@@ -5,7 +5,6 @@ import { App } from "./app/App"
 import type { AppDeps } from "./app/context"
 import { Docker } from "./domain/docker"
 import { scanInstances } from "./domain/instances"
-import { legacyCommand, runLegacyScreen } from "./domain/legacy"
 import { readModSummary } from "./domain/mods"
 import { ModService } from "./domain/modservice"
 import { resolvePaths } from "./domain/paths"
@@ -13,6 +12,7 @@ import { bunRunner } from "./domain/process"
 import { PythonBridge, readConfigValue } from "./domain/python"
 import { Rcon } from "./domain/rcon"
 import { createSteamNames } from "./domain/admins"
+import { runInTerminal } from "./domain/terminal"
 import { releaseImage } from "./domain/update"
 import { createManagerStore } from "./state/store"
 import { join } from "node:path"
@@ -33,7 +33,7 @@ const deps: AppDeps = {
   docker,
   python,
   paths,
-  openTerminal: (cmd) => runLegacyScreen(renderer, cmd),
+  openTerminal: (cmd) => runInTerminal(renderer, cmd),
   store: createManagerStore({ docker, scanInstances: () => scanInstances(paths.serversRoot) }),
   async loadDetails(inst) {
     const [mods, hostname] = await Promise.all([
@@ -42,7 +42,6 @@ const deps: AppDeps = {
     ])
     return { mods, hostname }
   },
-  openLegacy: (action, inst, modId) => runLegacyScreen(renderer, legacyCommand(paths.appDir, action, inst?.name, modId)),
   modService: (inst) => new ModService({
     dir: inst.dir, container: inst.container, python, docker,
     nameCacheFile: paths.modNameCache, rulesFile: paths.rulesFile,

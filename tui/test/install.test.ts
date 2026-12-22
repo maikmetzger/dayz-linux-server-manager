@@ -21,7 +21,7 @@ test("random secrets are letters and digits of the asked length", () => {
 })
 
 test("the default form takes a free name and free ports", () => {
-  expect(defaultForm([])).toMatchObject({ name: "server1", port: "2302", queryPort: "27016", hostNetwork: true, start: true })
+  expect(defaultForm([])).toMatchObject({ name: "server1", port: "2302", queryPort: "27016", hostNetwork: true, rconExternal: false, start: true })
   const next = defaultForm([alpha, beta, instance("server1", { port: "2502", queryPort: "27018" })])
   expect(next).toMatchObject({ name: "server2", port: "2602", queryPort: "27019" })
   expect(next.adminPass).not.toBe(next.rconPass)
@@ -52,6 +52,7 @@ test("passwords go into the environment, never into the arguments", () => {
     "--no-host-net", "--steam-user", "me", "--no-start"])
   expect(cmd.join(" ")).not.toContain("secret")
   expect(env).toEqual({ DAYZ_STEAM_PASS: "steam secret", DAYZ_ADMIN_PASS: "Admin123", DAYZ_RCON_PASS: "Rcon1234" })
+  expect(installCommand("/app", { ...form, start: true, rconExternal: true }).cmd.at(-1)).toBe("--rcon-external")
   expect(rebuildCommand("/app", alpha, true)).toEqual(["bash", "/app/install-dayz-docker.sh", "--rebuild-image", "alpha", "--recreate"])
   expect(rebuildCommand("/app", alpha, false)).toEqual(["bash", "/app/install-dayz-docker.sh", "--rebuild-image", "alpha"])
 })

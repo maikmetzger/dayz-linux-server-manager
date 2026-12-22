@@ -3,12 +3,12 @@
 import { join, resolve } from "node:path"
 
 export type Paths = {
-  /** Repository root: server-manager.sh, lib/, data/ */
+  /** Repository root: install-dayz-docker.sh, lib/, data/ */
   appDir: string
   libDir: string
   serversRoot: string
   managerData: string
-  /** Mod name cache shared with lib/mods.sh */
+  /** Mod name cache of all instances */
   modNameCache: string
   /** Working copy of data/workshop_rules.json (seeded by the entrypoint) */
   rulesFile: string
