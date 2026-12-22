@@ -281,10 +281,13 @@ Learned on the way:
    `test/settings-parity.test.ts`). Each value is checked against its rule and written on its own
    (as the Bash editor), so there is no batch to diff; the first write keeps `<file>.bak`. The files
    are edited in the volume, the server does not have to run.
-6. [ ] Loot economy, mod configs, admin tools, wipe. Done: wipe (`screens/Wipe.tsx`, `domain/wipe.ts`),
+6. [x] Loot economy, mod configs, admin tools, wipe. Done: wipe (`screens/Wipe.tsx`, `domain/wipe.ts`),
    admin tools (`screens/AdminTools.tsx`: players, ban list, passwords; `domain/players.ts`, `domain/admins.ts`),
    mod configs (`screens/ModConfigs.tsx`: the generic `FileBrowser` on the profile, mod folders only at the
-   top, Enter edits in nano with a backup first)
+   top, Enter edits in nano with a backup first), loot economy (`screens/Loot.tsx` lists the mission's
+   economy files, `screens/TypesEditor.tsx` edits types.xml over `domain/loot.ts` and `lib/xml_parser.py`:
+   filters, vanilla values from `<file>.vanilla`, values checked before they are written, only the visible
+   rows are drawn). The Modular Loot dashboard stays a Bash screen (`run_mod_action modular-loot`)
 7. [ ] Instance install wizard
 
 Each screen: logic in a TS module (no UI), UI as components, snapshot test,

@@ -18,6 +18,7 @@
 - New UI: Enter shell (terminal hand-off to `docker exec -it`) and Update server (streamed into the output panel) run natively
 - New UI: native Server control (shutdown with player warning, lock, unlock, performance monitor), Wipe server data (players, vehicles, bases, loot; refused while running) and RCON console (command history, command list)
 - New UI: native Admin tools: live player list (refreshes itself, kick, ban with duration and reason, message), ban list with unban, admin IDs of VPPAdminTools / Community Online Tools / ZomBerry / DayZ Expansion with Steam names, DayZ admin and RCON passwords typed hidden
+- New UI: native Loot economy: the mission's economy files, a types.xml editor with name/category/usage/tier filters and the vanilla value next to every number (changed ones in yellow); nominal, min, lifetime and restock are checked (whole numbers, min not above nominal) before they are written. Long files stay fast, only the visible rows are drawn
 - New UI: native Mod configs: the mod folders of the server profile (no storage, cache or user folders), Enter edits a file in nano after a backup, l shows it
 - New UI: native Server settings (serverDZ.cfg by category) and RCON settings (BEServer_x64.cfg): values checked against their range before they are written, passwords masked, a backup on the first change; works while the server is stopped
 

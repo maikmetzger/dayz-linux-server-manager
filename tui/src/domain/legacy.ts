@@ -7,7 +7,7 @@ import { join } from "node:path"
 export type LegacyAction =
   | "workshop" | "wipe" | "loot" | "settings" | "rcon-settings" | "control"
   | "mod-configs" | "admin" | "console" | "logs" | "shell" | "update" | "install"
-  | "ce-link" | "ce-cleanup" | "mod-info"
+  | "ce-link" | "ce-cleanup" | "mod-info" | "modular-loot"
 
 /** Exit code of "mod-info" when the user chose to add the mod (_view_mod_details). */
 export const MOD_INFO_ADD = 10

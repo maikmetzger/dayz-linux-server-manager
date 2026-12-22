@@ -912,19 +912,21 @@ _selected_workshop_path() {
 
 # Mod Manager steps the new UI hands over until their screens are ported:
 #   ce-link            checklist of new CE files after a sync
+#   modular-loot       Modular Loot dashboard (CustomCE links and merges)
 #   ce-cleanup MOD     unlink/unmerge the CE files of a mod before it is removed
 #   mod-info MOD       workshop details; exit code 10 when "add" was chosen
 # Returns 2 for an unknown action or a missing mod ID
 run_mod_action() {
     local action="$1" mid="$2" workshop_path
     workshop_path="$(_selected_workshop_path)"
-    [[ "$action" == "ce-link" || "$mid" =~ ^[0-9]+$ ]] || return 2
+    [[ "$action" == "ce-link" || "$action" == "modular-loot" || "$mid" =~ ^[0-9]+$ ]] || return 2
     case "$action" in
         ce-link)
             local -a ce_mod_ids=() ce_mod_names=() ce_file_paths=() ce_filenames=() ce_types=()
             scan_new_ce_files "$SELECTED_DIR" "$workshop_path"
             ce_link_files_dialog "$SELECTED_DIR" "Link CE Files - $SELECTED_NAME"
             ;;
+        modular-loot) modular_loot_dashboard "$SELECTED_DIR" ;;
         ce-cleanup) cleanup_mod_ce_files "$SELECTED_DIR" "$mid" "$workshop_path" ;;
         mod-info) _view_mod_details "$mid" "$SELECTED_DIR" "${SELECTED_DIR}/data/config/mods.txt" ;;
         *) return 2 ;;

@@ -29,7 +29,7 @@ exports[`main menu snapshot with sync flag and server name 1`] = `
      Workshop            classic                                                          
      Wipe server data                                                                     
                                      ■ OUTPUT                                             
-     Loot economy        classic                                                          
+     Loot economy                                                                         
      Server settings                  Output of start, stop, restart and update shows     
      RCON settings                    up here.                                            
      Server control                                                                       
