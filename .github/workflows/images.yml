@@ -21,6 +21,11 @@ on:
       - 'run.sh'
       - 'dayz-manager'
       - 'install.sh'
+      - 'install.ps1'
+      - 'dayz-manager.ps1'
+      - 'install-dayz-docker.sh'
+      - 'server-manager.sh'
+      - 'tests/**'
       - '.github/workflows/images.yml'
   workflow_dispatch:
 

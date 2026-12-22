@@ -8,6 +8,7 @@
 .claude
 .auto-claude
 tests
+docs/images
 tui/node_modules
 tui/test
 **/__pycache__

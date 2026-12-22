@@ -32,6 +32,11 @@ class InstallShTest(unittest.TestCase):
         with open(docker, 'w') as f:
             f.write(FAKE_DOCKER)
         os.chmod(docker, os.stat(docker).st_mode | stat.S_IEXEC)
+        # sudo would find the real docker (and could change the machine): run the fakes instead
+        sudo = os.path.join(self.bin, 'sudo')
+        with open(sudo, 'w') as f:
+            f.write('#!/usr/bin/env bash\n[[ "$1" == docker ]] && exec "$@"\necho "sudo $*" >> "$CALLS"\n')
+        os.chmod(sudo, 0o755)
         self.files = os.path.join(self.tmp, 'image.tar')
         with tarfile.open(self.files, 'w') as tar:
             tar.add(os.path.join(ROOT, 'dayz-manager'), 'dayz-manager')
