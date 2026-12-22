@@ -85,6 +85,21 @@ server_control_menu() {
 # Server Control Actions
 # =============================================================================
 
+# The warning names the real delay (it said 30 seconds and waited 5)
+SHUTDOWN_WARN_SECONDS=30
+
+# Visible countdown between the player warning and the shutdown
+_shutdown_countdown() {
+    local left
+    show_progress_start "Shutdown" "Players warned, shutting down in ${SHUTDOWN_WARN_SECONDS} s"
+    for (( left = SHUTDOWN_WARN_SECONDS; left > 0; left-- )); do
+        show_progress_update "Players warned, shutting down in ${left} s" \
+            $(( (SHUTDOWN_WARN_SECONDS - left) * 100 / SHUTDOWN_WARN_SECONDS ))
+        sleep 1
+    done
+    show_progress_end "Shutting down" 200
+}
+
 shutdown_server_dialog() {
     local inst_dir="$1"
     
@@ -92,16 +107,15 @@ shutdown_server_dialog() {
     if ! confirm "Are you sure you want to shutdown the server?
 
 This will disconnect all players and stop the DayZ process.
-The container will remain running." "n"; then
+The container stops with it; start the server again from the main menu." "n"; then
         return
     fi
     
     # Optional: warn players first
     if confirm "Warn players before shutdown?" "y"; then
         local result
-        result=$(server_rcon_action "$inst_dir" "say" --message "[ADMIN] Server shutting down in 30 seconds!")
-        show_message "Warning sent to players" "📢 Notice"
-        sleep 5
+        result=$(server_rcon_action "$inst_dir" "say" --message "[ADMIN] Server shutting down in ${SHUTDOWN_WARN_SECONDS} seconds!")
+        _shutdown_countdown
     fi
     
     # Execute shutdown

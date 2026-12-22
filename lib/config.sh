@@ -741,12 +741,18 @@ _cfg_editor_edit_selected() {
 
     local new_val
     # shellcheck disable=SC2086  # secret_flag is intentionally unquoted (empty = no 4th arg)
-    new_val=$(read_input "Edit $key $hint" "$current_val" "$title" $secret_flag)
+    new_val=$(read_input "Edit $key $hint (\"\" clears it)" "$current_val" "$title" $secret_flag)
     [[ -n "$new_val" ]] || return 0
+    # An empty answer keeps the current value, so clearing needs its own input
+    [[ "$new_val" != '""' ]] || new_val=""
     if [[ "${rule%%:*}" == "bool" && "$new_val" != "0" && "$new_val" != "1" ]]; then
         show_message "Warning: $key expects 0 or 1" "Validation"
     fi
     [[ "$new_val" != "$current_val" ]] || return 0
+    if [[ -z "$new_val" && "${rule}" =~ ^string:([1-9]) ]]; then
+        show_message "$key cannot be empty" "Validation"
+        return 0
+    fi
 
     local set_result msg
     set_result=$(config_parser_exec "$container" set "$parser_format" "$container_path" "$key" "$new_val")

@@ -20,6 +20,7 @@ from typing import Optional, Dict, List, Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rowfmt import join_row  # noqa: E402
+from fileutil import atomic_write_text, lock_file  # noqa: E402
 
 
 # =============================================================================
@@ -137,8 +138,8 @@ class BanManager:
             raise OSError(f"refusing to overwrite unreadable ban file ({self.load_error})")
         os.makedirs(os.path.dirname(os.path.abspath(self.bans_file)), exist_ok=True)
         data = {'bans': [b.to_dict() for b in self.bans]}
-        with open(self.bans_file, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=2)
+        # atomic: a truncated bans.json would block every later ban (load_error)
+        atomic_write_text(self.bans_file, json.dumps(data, indent=2))
 
     def add_ban(
         self,
@@ -317,6 +318,7 @@ def main():
 
     args = parser.parse_args()
 
+    _lock = lock_file(args.file)  # noqa: F841  held until exit
     manager = BanManager(args.file)
 
     if args.command == 'add':

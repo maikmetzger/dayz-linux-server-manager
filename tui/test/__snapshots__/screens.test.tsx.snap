@@ -1,0 +1,51 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`instance list snapshot 1`] = `
+" DAYZ   SERVER MANAGER                                                          
+                                                                                
+                                                                                
+   ■ INSTANCES                                                 1 of 2 running   
+                                                                                
+        Instance                       Status        Ports         Network      
+    › ● alpha                          RUNNING       2302/27016    host         
+      ○ beta                           STOPPED       2402/27116    bridge       
+                                                                                
+                                                                                
+                                                                                
+  ENTER  open   N  new   B  rebuild   X  delete   ?  help   Q  quit             
+"
+`;
+
+exports[`main menu snapshot with sync flag and server name 1`] = `
+" DAYZ   ALPHA                                                     SYNC NEEDED   ● RUNNING 
+                                                                                          
+  ■ ACTIONS                          ■ SERVER                                      alpha  
+                                                                                          
+   › Start server                     STATUS   ● RUNNING                                  
+     Stop server                      DOCKER   Up 3 minutes (healthy)                     
+     Restart server                   NAME     Alpha PvE                                  
+                                      PORTS    2302/27016  host network                   
+     Mod Manager     sync needed      MODS     4 enabled · 0 listed                       
+     Workshop                                                                             
+     Wipe server data                                                                     
+                                     ■ OUTPUT                                             
+     Loot economy                                                                         
+     Server settings                  Output of start, stop, restart and update shows     
+     RCON settings                    up here.                                            
+     Server control                                                                       
+     Mod configs                                                                          
+     Admin tools                                                                          
+                                                                                          
+     RCON console                                                                         
+     View logs                                                                            
+     Enter shell                                                                          
+                                                                                          
+     Update server                                                                        
+                                                                                          
+     Switch instance                                                                      
+                                                                                          
+                                                                                          
+                                                                                          
+  ENTER  run   ESC  instances   Q  quit                                                   
+"
+`;

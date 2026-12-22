@@ -4,6 +4,10 @@
 # =============================================================================
 # Creates and manages DayZ server instances in Docker containers
 # Supports both interactive TUI wizard and CLI mode
+#
+# On the host it only makes sure Docker is installed, then hands over to
+# ./dayz-manager, which runs this script again inside the manager container.
+# There it creates instances in the volume layout (lib/instance_files.sh).
 # =============================================================================
 
 set -euo pipefail
@@ -11,12 +15,11 @@ IFS=$'\n\t'
 trap 'echo "ERROR: failed on line $LINENO" >&2' ERR
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-RUN_SH_SRC="${SCRIPT_DIR}/run.sh"
 
 # =============================================================================
 # Load Libraries
 # =============================================================================
-for lib in colors tui menu dialogs utils docker instance; do
+for lib in colors tui menu dialogs utils docker instance stack instance_files; do
     source "${SCRIPT_DIR}/lib/${lib}.sh"
 done
 
@@ -30,11 +33,13 @@ init_user_identity
 invoking_user="$INVOKING_USER"
 invoking_home="$INVOKING_HOME"
 
-PUID="$(id -u "${invoking_user}")"
-PGID="$(id -g "${invoking_user}")"
+# Inside the manager container the host user has no passwd entry; the
+# launcher passes PUID/PGID instead.
+PUID="${PUID:-$(id -u "${invoking_user}")}"
+PGID="${PGID:-$(id -g "${invoking_user}")}"
 
 SUDO=""
-if [[ "${EUID}" -ne 0 ]]; then SUDO="sudo"; fi
+if [[ "${EUID}" -ne 0 ]] && ! is_manager_container; then SUDO="sudo"; fi
 
 DOCKER_GROUP_ADDED_THIS_RUN=0
 
@@ -53,6 +58,18 @@ prompt_secret() {
     read -rs -p "${msg} [hidden, Enter keeps the default]: " ans || true
     echo >&2
     echo "${ans:-$def}"
+}
+
+# Passwords the installer generated (Enter on the prompt, no CLI value) are
+# shown once, so the owner can use RCON tools and #login in game.
+GENERATED_ADMIN_PASS=""
+GENERATED_RCON_PASS=""
+show_generated_secrets() {
+    [[ -n "${GENERATED_ADMIN_PASS}${GENERATED_RCON_PASS}" ]] || return 0
+    info ""
+    info "Generated passwords (shown once; change them in the manager: Admin tools, Passwords):"
+    [[ -z "${GENERATED_ADMIN_PASS}" ]] || info "  DayZ admin (#login): ${GENERATED_ADMIN_PASS}"
+    [[ -z "${GENERATED_RCON_PASS}" ]] || info "  RCON:                ${GENERATED_RCON_PASS}"
 }
 
 prompt_yn() {
@@ -170,6 +187,10 @@ ufw_allow_with_comment_fallback() {
 
 configure_ufw() {
     local port="$1" query="$2" inst_dir="$3"
+    if is_manager_container; then
+        info "Firewall: open the UDP ports on the host with: ./dayz-manager ufw $(basename "${inst_dir}")"
+        return 0
+    fi
     is_cmd ufw || { warn "ufw not installed; skipping firewall rules."; return 0; }
 
     step "Step: Firewall (UFW) rules"
@@ -314,24 +335,9 @@ delete_container_only() {
 # Instance Creation
 # =============================================================================
 # ---- instance files (used by create_instance) --------------------------------
-
-# run.sh and the lib files the container needs (ban expiry daemon)
-copy_runtime_files() {
-    local inst_dir="$1"
-    [[ -f "${RUN_SH_SRC}" ]] || die "Missing ${RUN_SH_SRC}. Put run.sh next to install-dayz-docker.sh."
-    cp -f "${RUN_SH_SRC}" "${inst_dir}/run.sh"
-    chmod +x "${inst_dir}/run.sh"
-    sed -i 's/\r$//' "${inst_dir}/run.sh"
-
-    mkdir -p "${inst_dir}/lib"
-    local lib_file
-    for lib_file in ban_manager.py ban_expiry_daemon.sh be_rcon.py player_manager.py; do
-        [[ -f "${SCRIPT_DIR}/lib/${lib_file}" ]] || continue
-        cp -f "${SCRIPT_DIR}/lib/${lib_file}" "${inst_dir}/lib/${lib_file}"
-        chmod +x "${inst_dir}/lib/${lib_file}" 2>/dev/null || true
-    done
-    step "Copied lib files for in-container ban expiry daemon"
-}
+# run.sh, the ban expiry daemon and its helpers are part of the server image
+# (docker/server/Dockerfile); the compose file and marker come from
+# lib/instance_files.sh.
 
 # serverDZ.cfg, BEServer_x64.cfg and empty mod lists, all private (0600)
 write_server_configs() {
@@ -364,42 +370,6 @@ RestrictRCon 1
     [[ -f "${cfg_dir}/mods.txt" ]] || write_file "${cfg_dir}/mods.txt" "# one Workshop ID per line\n"
     [[ -f "${cfg_dir}/servermods.txt" ]] || write_file "${cfg_dir}/servermods.txt" "# one Workshop ID per line\n"
     chmod 600 "${cfg_dir}/mods.txt" "${cfg_dir}/servermods.txt" || true
-}
-
-# Image: Debian + steamcmd, runs as the invoking user's UID/GID
-write_dockerfile() {
-    local inst_dir="$1"
-    write_file "${inst_dir}/Dockerfile" \
-"FROM debian:bullseye-slim
-ARG PUID=1000
-ARG PGID=1000
-ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update \\
-&& apt-get install -y --no-install-recommends \\
-    ca-certificates curl jq \\
-    lib32gcc-s1 libstdc++6 libcurl4 \\
-    libtbb2 \\
-    procps iproute2 \\
-    tini tar gzip unzip \\
-    python3 \\
-&& rm -rf /var/lib/apt/lists/*
-RUN groupadd -g \${PGID} dayz \\
-&& useradd -u \${PUID} -g \${PGID} -m -d /dayz dayz \\
-&& mkdir -p /dayz /opt/steamcmd \\
-&& chown -R dayz:dayz /dayz /opt/steamcmd
-RUN curl -fsSL \"https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz\" -o /tmp/steamcmd.tar.gz \\
-&& tar -xzf /tmp/steamcmd.tar.gz -C /opt/steamcmd \\
-&& rm -f /tmp/steamcmd.tar.gz \\
-&& chmod -R a+rX /opt/steamcmd \\
-&& chmod +x /opt/steamcmd/steamcmd.sh \\
-&& find /opt/steamcmd -type f -name steamcmd -exec chmod +x {} \; || true \\
-&& chown -R dayz:dayz /opt/steamcmd
-ENV STEAMCMD=/opt/steamcmd/steamcmd.sh
-ENV HOME=/dayz
-WORKDIR /dayz
-USER dayz
-ENTRYPOINT [\"/usr/bin/tini\",\"--\"]
-"
 }
 
 # .env for docker compose: ports, flags, no secrets
@@ -438,84 +408,6 @@ STEAM_PASS=$(env_quote "${steam_pass}")
     chmod 600 "${inst_dir}/data/config/.steam.env"
 }
 
-# docker-compose.yml: host networking, or the DayZ UDP ports published
-write_compose_file() {
-    local inst_dir="$1" use_host_net="$2" dz_port="$3"
-    local network_block
-    if [[ "${use_host_net}" == "yes" ]]; then
-        network_block="    network_mode: host"
-    else
-        network_block="    ports:
-      - \"\${DZ_PORT}:\${DZ_PORT}/udp\"
-      - \"$((dz_port+1)):$((dz_port+1))/udp\"
-      - \"$((dz_port+2)):$((dz_port+2))/udp\"
-      - \"$((dz_port+3)):$((dz_port+3))/udp\"
-      - \"\${DZ_QUERY_PORT}:\${DZ_QUERY_PORT}/udp\""
-    fi
-
-    write_file "${inst_dir}/docker-compose.yml" \
-"services:
-  dayz:
-    build:
-      context: .
-      args:
-        PUID: \${PUID}
-        PGID: \${PGID}
-    container_name: \${CONTAINER_NAME}
-    restart: on-failure:5
-${network_block}
-    stop_signal: SIGINT
-    stop_grace_period: 90s
-    user: \"\${PUID}:\${PGID}\"
-    environment:
-      HOME: /dayz
-      APPID: \${APPID}
-      WORKSHOP_APPID: \${WORKSHOP_APPID}
-      DZ_PORT: \${DZ_PORT}
-      DZ_QUERY_PORT: \${DZ_QUERY_PORT}
-      DZ_EXTRA_PARAMS: \${DZ_EXTRA_PARAMS}
-      DZ_SYNC_ON_START: \${DZ_SYNC_ON_START}
-      DZ_UPDATE_ON_START: \${DZ_UPDATE_ON_START}
-      DZ_SERVERFILES: /dayz/serverfiles
-      DZ_CONFIG_DIR: /dayz/config
-      DZ_PROFILE: /dayz/profile
-      DZ_STATE: /dayz/state
-    ulimits:
-      nofile:
-        soft: 100000
-        hard: 100000
-    volumes:
-      - ./data/serverfiles:/dayz/serverfiles
-      - ./data/config:/dayz/config
-      - ./data/profile:/dayz/profile
-      - ./data/state:/dayz/state
-      - ./data/backups:/dayz/backups
-      - ./run.sh:/dayz/run.sh:ro
-      - ./lib:/dayz/lib:ro
-    command: [\"/dayz/run.sh\",\"foreground\"]
-    healthcheck:
-      test: [\"CMD-SHELL\",\"pgrep -f DayZServer >/dev/null || exit 1\"]
-      interval: 30s
-      timeout: 30s
-      retries: 3
-"
-    [[ "${use_host_net}" == "yes" ]] || warn "Bridge mode note: published ports can bypass UFW rules in some setups."
-}
-
-# .dayz-instance marker the server manager discovers instances by
-write_instance_marker() {
-    local inst_dir="$1" name="$2" dz_port="$3" query_port="$4" use_host_net="$5"
-    write_file "${inst_dir}/.dayz-instance" \
-"INSTANCE_NAME=${name}
-CONTAINER_NAME=dayz-${name}
-DIR=${inst_dir}
-DZ_PORT=${dz_port}
-DZ_QUERY_PORT=${query_port}
-HOST_NETWORK=${use_host_net}
-"
-    chmod 600 "${inst_dir}/.dayz-instance" || true
-}
-
 # Create a new instance directory with all its files (no container start)
 # Usage: create_instance DIR NAME HOST_NET(yes|no) PORT QUERY_PORT STEAM_USER STEAM_PASS EXTRA_PARAMS SYNC_ON_START UPDATE_ON_START RCON_PASS
 create_instance() {
@@ -535,30 +427,38 @@ create_instance() {
     fi
     [[ -e "${inst_dir}/.dayz-instance" ]] && die "Marker exists in ${inst_dir}. Use update mode or choose a new directory."
 
-    mkdir -p "${inst_dir}/data/serverfiles" "${inst_dir}/data/config" "${inst_dir}/data/profile" "${inst_dir}/data/state" "${inst_dir}/data/backups"
+    create_instance_data_dirs "${inst_dir}"
     chmod 700 "${inst_dir}/data" "${inst_dir}/data/config" "${inst_dir}/data/state" || true
-    copy_runtime_files "${inst_dir}"
 
     # The TUI and the CLI both collect the admin password into CLI_ADMIN_PASS;
     # only ask when nothing was provided.
+    # Defaults are random: a guessable RCON password lets anyone who reaches
+    # the RCON port kick, ban and read player IPs.
     local admin_pw="${CLI_ADMIN_PASS:-}"
-    [[ -n "${admin_pw}" ]] || admin_pw="$(prompt_secret "Set passwordAdmin for serverDZ.cfg" "CHANGEME_ADMIN_PASSWORD")"
-    [[ -n "${rcon_pass}" ]] || rcon_pass="CHANGEME_RCON_$(date +%s)"
+    if [[ -z "${admin_pw}" ]]; then
+        GENERATED_ADMIN_PASS="$(random_secret)"
+        admin_pw="$(prompt_secret "Set passwordAdmin for serverDZ.cfg (Enter keeps a random one)" "${GENERATED_ADMIN_PASS}")"
+    fi
+    if [[ -z "${rcon_pass}" ]]; then
+        GENERATED_RCON_PASS="$(random_secret)"
+        rcon_pass="${GENERATED_RCON_PASS}"
+    fi
 
     write_server_configs "${inst_dir}" "${name}" "${dz_port}" "${query_port}" "${admin_pw}" "${rcon_pass}"
-    write_dockerfile "${inst_dir}"
     write_env_file "${inst_dir}" "${name}" "${dz_port}" "${query_port}" "${extra_params}" "${sync_on_start}" "${update_on_start}"
     write_steam_env "${inst_dir}" "${steam_user}" "${steam_pass}"
-    write_compose_file "${inst_dir}" "${use_host_net}" "${dz_port}"
+    write_compose_file "${inst_dir}" "${name}" "${use_host_net}" "${dz_port}"
     write_instance_marker "${inst_dir}" "${name}" "${dz_port}" "${query_port}" "${use_host_net}"
 
     if [[ "${EUID}" -eq 0 ]]; then
-        chown -R "${invoking_user}:${invoking_user}" "${inst_dir}" || true
+        chown -R "${PUID}:${PGID}" "${inst_dir}" || true
     fi
     ok "Instance created."
 }
 
-update_run_sh_only() {
+# Rebuild the server image (run.sh, ban expiry daemon) and recreate a
+# running instance so it uses it. 'compose restart' would keep the old image.
+update_server_image() {
     local inst_dir="$1"
     local marker="${inst_dir}/.dayz-instance"
     [[ -f "${marker}" ]] || die "No instance marker at: ${marker}"
@@ -567,29 +467,23 @@ update_run_sh_only() {
     container_name="$(marker_get "${marker}" "CONTAINER_NAME")"
     [[ -n "${container_name}" ]] || die "Could not read CONTAINER_NAME from marker."
 
-    step "Step: Updating run.sh and lib files"
-    cp -f "${RUN_SH_SRC}" "${inst_dir}/run.sh"
-    chmod +x "${inst_dir}/run.sh"
-    sed -i 's/\r$//' "${inst_dir}/run.sh"
-
-    # Update lib files for in-container ban expiry daemon
-    mkdir -p "${inst_dir}/lib"
-    local lib_files=("ban_manager.py" "ban_expiry_daemon.sh" "be_rcon.py" "player_manager.py")
-    for lib_file in "${lib_files[@]}"; do
-        if [[ -f "${SCRIPT_DIR}/lib/${lib_file}" ]]; then
-            cp -f "${SCRIPT_DIR}/lib/${lib_file}" "${inst_dir}/lib/${lib_file}"
-            chmod +x "${inst_dir}/lib/${lib_file}" 2>/dev/null || true
-        fi
-    done
-    ok "Updated run.sh and lib files."
+    step "Step: Rebuilding the server image (run.sh and lib files)"
+    ensure_server_image "${PUID}" "${PGID}" 1 || die "Building the server image failed."
 
     if "${DOCKER_ARR[@]}" ps --format '{{.Names}}' | grep -qx "${container_name}"; then
-        if prompt_yn "Container '${container_name}' is running. Restart it now?" "Y"; then
-            run_in_dir "${inst_dir}" "${DOCKER_ARR[@]}" compose restart
-            ok "Restarted ${container_name}."
+        # --rebuild-image answers up front (--recreate), the menu asks
+        local recreate=0
+        if [[ -n "${CLI_REBUILD}" ]]; then
+            recreate="${CLI_RECREATE}"
+        elif prompt_yn "Container '${container_name}' is running. Recreate it with the new image now?" "Y"; then
+            recreate=1
+        fi
+        if [[ "${recreate}" == "1" ]]; then
+            run_in_dir "${inst_dir}" "${DOCKER_ARR[@]}" compose up -d
+            ok "Recreated ${container_name}."
         fi
     else
-        warn "Container '${container_name}' not running. Update applied."
+        warn "Container '${container_name}' not running. It uses the new image on its next start."
     fi
 }
 
@@ -598,7 +492,6 @@ update_run_sh_only() {
 # =============================================================================
 CLI_MODE=0
 CLI_NAME=""
-CLI_DIR=""
 CLI_PORT=""
 CLI_QUERY_PORT=""
 CLI_HOST_NET=""
@@ -611,6 +504,8 @@ CLI_SYNC_ON_START=""
 CLI_UPDATE_ON_START=""
 CLI_NO_UFW=0
 CLI_NO_START=0
+CLI_REBUILD=""
+CLI_RECREATE=0
 
 show_usage() {
     cat <<'EOF'
@@ -622,24 +517,33 @@ USAGE:
 
 REQUIRED OPTIONS (CLI mode):
   --steam-user <user>     Steam account username
-  --steam-pass <pass>     Steam account password
-  --admin-pass <pass>     Server admin password
-  --rcon-pass <pass>      RCON password (default: random)
+  --steam-pass <pass>     Steam account password (or DAYZ_STEAM_PASS, preferred)
+  --admin-pass <pass>     Server admin password (or DAYZ_ADMIN_PASS, preferred)
+  --rcon-pass <pass>      RCON password (or DAYZ_RCON_PASS; default: random)
+
+  Passwords given as options show up in ps and the shell history; set the
+  DAYZ_*_PASS variables instead.
 
 OPTIONAL OPTIONS:
   --name <name>           Instance name (default: server1)
-  --dir <path>            Install directory
   --port <port>           Game port UDP (default: 2302)
   --query-port <port>     Steam query port UDP (default: 27016)
-  --host-net              Use host networking (default)
+  --host-net              Use host networking (default, bridge when
+                          DAYZ_NETWORK_DEFAULT=bridge)
   --no-host-net           Use bridge networking
   --extra-params <str>    Extra DayZ launch parameters
   --sync-on-start         Auto-sync mods on container start
   --update-on-start       Auto-update server on container start
   --no-ufw                Skip UFW firewall configuration
   --no-start              Don't start container after creation
+  --rebuild-image <name>  Rebuild the server image for an instance (no new instance)
+  --recreate              With --rebuild-image: recreate the running container on it
   -h, --help              Show this help
 EOF
+}
+
+warn_secret_arg() {
+    warn "$1 puts the password on the command line (visible in ps and the shell history); prefer DAYZ_STEAM_PASS, DAYZ_ADMIN_PASS, DAYZ_RCON_PASS"
 }
 
 parse_args() {
@@ -647,11 +551,11 @@ parse_args() {
         case "$1" in
             -h|--help) show_usage; exit 0 ;;
             --steam-user) CLI_STEAM_USER="$2"; shift 2 ;;
-            --steam-pass) CLI_STEAM_PASS="$2"; shift 2 ;;
-            --admin-pass) CLI_ADMIN_PASS="$2"; shift 2 ;;
-            --rcon-pass) CLI_RCON_PASS="$2"; shift 2 ;;
+            --steam-pass) CLI_STEAM_PASS="$2"; warn_secret_arg "--steam-pass"; shift 2 ;;
+            --admin-pass) CLI_ADMIN_PASS="$2"; warn_secret_arg "--admin-pass"; shift 2 ;;
+            --rcon-pass) CLI_RCON_PASS="$2"; warn_secret_arg "--rcon-pass"; shift 2 ;;
             --name) CLI_NAME="$2"; shift 2 ;;
-            --dir) CLI_DIR="$2"; shift 2 ;;
+            --dir) die "--dir is no longer supported: every instance lives in the volume as <name>." ;;
             --port) CLI_PORT="$2"; shift 2 ;;
             --query-port) CLI_QUERY_PORT="$2"; shift 2 ;;
             --host-net) CLI_HOST_NET="yes"; shift ;;
@@ -661,12 +565,20 @@ parse_args() {
             --update-on-start) CLI_UPDATE_ON_START="1"; shift ;;
             --no-ufw) CLI_NO_UFW=1; shift ;;
             --no-start) CLI_NO_START=1; shift ;;
+            --rebuild-image) CLI_REBUILD="$2"; shift 2 ;;
+            --recreate) CLI_RECREATE=1; shift ;;
             *) die "Unknown option: $1. Use --help for usage." ;;
         esac
     done
 
+    # Secrets from the environment keep them out of ps and shell history
+    # (dayz-manager install passes these names through, not their values)
+    CLI_STEAM_PASS="${CLI_STEAM_PASS:-${DAYZ_STEAM_PASS:-}}"
+    CLI_ADMIN_PASS="${CLI_ADMIN_PASS:-${DAYZ_ADMIN_PASS:-}}"
+    CLI_RCON_PASS="${CLI_RCON_PASS:-${DAYZ_RCON_PASS:-}}"
+
     if [[ -n "${CLI_STEAM_USER}" || -n "${CLI_STEAM_PASS}" || -n "${CLI_ADMIN_PASS}" || 
-          -n "${CLI_NAME}" || -n "${CLI_DIR}" || -n "${CLI_PORT}" ]]; then
+          -n "${CLI_NAME}" || -n "${CLI_PORT}" ]]; then
         CLI_MODE=1
     fi
 
@@ -678,7 +590,7 @@ parse_args() {
         CLI_NAME="${CLI_NAME:-server1}"
         CLI_PORT="${CLI_PORT:-2302}"
         CLI_QUERY_PORT="${CLI_QUERY_PORT:-27016}"
-        CLI_HOST_NET="${CLI_HOST_NET:-yes}"
+        CLI_HOST_NET="${CLI_HOST_NET:-$(default_host_net)}"
         CLI_SYNC_ON_START="${CLI_SYNC_ON_START:-0}"
         CLI_UPDATE_ON_START="${CLI_UPDATE_ON_START:-0}"
         
@@ -688,17 +600,25 @@ parse_args() {
     fi
 }
 
+# Host networking unless the launcher asks for bridge mode (Docker Desktop on
+# Windows and macOS sets DAYZ_NETWORK_DEFAULT=bridge: host mode does not reach
+# the host there)
+default_host_net() {
+    if [[ "${DAYZ_NETWORK_DEFAULT:-}" == "bridge" ]]; then echo "no"; else echo "yes"; fi
+}
+
 run_cli_mode() {
     step "CLI Mode: Creating DayZ instance"
     
     local name="${CLI_NAME}"
-    local inst_dir="${CLI_DIR:-${invoking_home}/servers/dayz-${name}}"
+    local inst_dir
+    inst_dir="$(servers_root)/${name}"
     local dz_port="${CLI_PORT}"
     local query_port="${CLI_QUERY_PORT}"
     local use_host_net="${CLI_HOST_NET}"
     local steam_user="${CLI_STEAM_USER}"
     local steam_pass="${CLI_STEAM_PASS}"
-    local rcon_pass="${CLI_RCON_PASS:-CHANGEME_RCON_$(date +%s)}"
+    local rcon_pass="${CLI_RCON_PASS:-}"   # empty: create_instance picks a random one
     local extra_params="${CLI_EXTRA_PARAMS:-}"
     local sync_on_start="${CLI_SYNC_ON_START}"
     local update_on_start="${CLI_UPDATE_ON_START}"
@@ -727,14 +647,15 @@ run_cli_mode() {
         "${steam_user}" "${steam_pass}" "${extra_params}" "${sync_on_start}" "${update_on_start}" \
         "${rcon_pass}"
     
-    step "Step: Building image"
-    run_in_dir "${inst_dir}" "${DOCKER_ARR[@]}" compose build --no-cache
+    step "Step: Server image"
+    ensure_server_image "${PUID}" "${PGID}" || die "Building the server image failed."
+    ok "Server image ${DAYZ_SERVER_IMAGE} is ready."
     
     if [[ "${CLI_NO_START}" != "1" ]]; then
         step "Step: Starting container"
         run_in_dir "${inst_dir}" "${DOCKER_ARR[@]}" compose up -d
         ok "Started: dayz-${name}"
-        info "Logs: cd '${inst_dir}' && ${DOCKER_ARR[*]} compose logs -f --tail=200"
+        info "Logs: open the instance in the manager, then View Logs."
     else
         info "Container not started (--no-start)."
     fi
@@ -743,19 +664,21 @@ run_cli_mode() {
     ok "CLI install complete!"
     info "Instance directory: ${inst_dir}"
     info "Container name: dayz-${name}"
+    show_generated_secrets
     
     # Ban expiry daemon now runs inside the container (no host timer needed)
     ok "Ban expiry daemon will run inside container (checks every minute)"
     
     info ""
-    info "Manage with: ./server-manager.sh"
+    info "Manage with: ./dayz-manager"
 }
 
 # =============================================================================
 # TUI Interactive Logic
 # =============================================================================
 main_tui() {
-    local scan_root="${invoking_home}/servers"
+    local scan_root
+    scan_root="$(servers_root)"
     
     while true; do
         draw_header "DayZ Docker Installer"
@@ -767,9 +690,9 @@ main_tui() {
         menu_items+=("🆕|Create NEW Instance")
 
         if [[ "${#markers[@]}" -gt 0 ]]; then
-            menu_items+=("🔄|Update run.sh for Instance")
+            menu_items+=("🔄|Rebuild Server Image for Instance")
         else
-            menu_items+=("🔄|Update run.sh (No instances found)")
+            menu_items+=("🔄|Rebuild Server Image (No instances found)")
         fi
         
         menu_items+=("🗑️|Delete Instance/Container")
@@ -783,7 +706,7 @@ main_tui() {
         local selected_item="${menu_items[$MENU_RESULT]}"
         case "$selected_item" in
             "🆕|Create NEW Instance") tui_create_instance ;;
-            "🔄|Update run.sh"*)
+            "🔄|Rebuild Server Image"*)
                 if [[ "${#markers[@]}" -eq 0 ]]; then
                     show_message "No marker-based instances found." "Error"
                     continue
@@ -812,22 +735,18 @@ tui_create_instance() {
     name=$(read_input "Instance Name" "${preset_name:-server1}" "Create Instance")
     [[ -z "$name" ]] && return
     
-    [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,31}$ ]] || { show_message "Invalid name." "Error"; return; }
-    
-    local default_base="${invoking_home}/servers/dayz-${name}"
-    local default_dir="$default_base"
-    if [[ -e "$default_dir" ]]; then
-        local n=2
-        while [[ -e "${default_base}-${n}" ]]; do ((n+=1)); done
-        default_dir="${default_base}-${n}"
+    is_valid_instance_name "$name" || { show_message "Invalid name." "Error"; return; }
+
+    # The volume subpaths in the compose file are <name>/data/..., so the
+    # instance folder is always <servers root>/<name>.
+    if [[ -e "$(servers_root)/${name}" ]]; then
+        show_message "An instance named '${name}' already exists." "Error"
+        return
     fi
     
-    local inst_dir
-    inst_dir=$(read_input "Install Directory" "$default_dir" "Create Instance")
-    [[ -z "$inst_dir" ]] && return
-    
-    local use_host_net="yes"
-    if ! confirm "Use Host Networking? (Recommended)" "y"; then
+    local use_host_net="yes" net_default="y"
+    [[ "$(default_host_net)" == "yes" ]] || net_default="n"
+    if ! confirm "Use Host Networking? (Recommended on Linux)" "${net_default}"; then
         use_host_net="no"
     fi
     
@@ -849,16 +768,20 @@ tui_create_instance() {
         steam_pass=$(read_secret "Steam Password" "" "Steam Credentials")
     fi
     
-    local admin_pass
-    admin_pass=$(read_secret "DayZ Admin Password" "changeme$(date +%s)" "Security")
+    # Enter keeps a random password (shown once at the end of the install)
+    local admin_pass admin_default rcon_default
+    admin_default="$(random_secret)"
+    admin_pass=$(read_secret "DayZ Admin Password (Enter = random)" "${admin_default}" "Security")
     [[ -z "$admin_pass" ]] && return
+    [[ "${admin_pass}" != "${admin_default}" ]] || GENERATED_ADMIN_PASS="${admin_default}"
     
     local rcon_pass
-    rcon_pass=$(read_secret "RCON Password" "rcon$(date +%s | tail -c 4)" "Security")
+    rcon_default="$(random_secret)"
+    rcon_pass=$(read_secret "RCON Password (Enter = random)" "${rcon_default}" "Security")
     [[ -z "$rcon_pass" ]] && return
+    [[ "${rcon_pass}" != "${rcon_default}" ]] || GENERATED_RCON_PASS="${rcon_default}"
     
     CLI_NAME="$name"
-    CLI_DIR="$inst_dir"
     CLI_HOST_NET="$use_host_net"
     CLI_PORT="$dz_port"
     CLI_QUERY_PORT="$query_port"
@@ -895,11 +818,11 @@ tui_update_instance() {
     items+=("--------------------")
     items+=("←|Cancel")
     
-    if run_menu items "Update run.sh - Select Instance"; then
+    if run_menu items "Rebuild Server Image - Select Instance"; then
         if [[ $MENU_RESULT -lt ${#paths[@]} ]]; then
             local chosen="${paths[$MENU_RESULT]}"
             printf "%s" "$SHOW_CURSOR" "$CLEAR_SCREEN"
-            update_run_sh_only "$chosen"
+            update_server_image "$chosen"
             printf "\n%s%sPress Enter to return to menu...%s" "$DIM" "$BOLD" "$RESET"
             read -rsn1
         fi
@@ -979,15 +902,25 @@ tui_delete_menu() {
 # =============================================================================
 main() {
     parse_args "$@"
-    
-    [[ -f "${RUN_SH_SRC}" ]] || die "Expected run.sh next to this installer: ${RUN_SH_SRC}"
 
-    require_sudo_for_docker_socket
-    ensure_docker
+    if ! is_manager_container; then
+        # Host: make sure Docker is there, then continue in the manager
+        # container, where instances are created in the volume.
+        require_sudo_for_docker_socket
+        ensure_docker
+        if [[ "${DOCKER_GROUP_ADDED_THIS_RUN}" == "1" && "${EUID}" -ne 0 ]]; then
+            hr
+            warn "Docker group membership changed. Please re-login or run 'newgrp docker'."
+            exit 0
+        fi
+        cleanup
+        trap - EXIT
+        exec bash "${SCRIPT_DIR}/dayz-manager" install "$@"
+    fi
 
-    if [[ "${DOCKER_GROUP_ADDED_THIS_RUN}" == "1" && "${EUID}" -ne 0 ]]; then
-        hr
-        warn "Docker group membership changed. Please re-login or run 'newgrp docker'."
+    if [[ -n "${CLI_REBUILD}" ]]; then
+        is_valid_instance_name "${CLI_REBUILD}" || die "Invalid --rebuild-image name"
+        update_server_image "$(servers_root)/${CLI_REBUILD}"
         exit 0
     fi
 
@@ -999,4 +932,7 @@ main() {
     main_tui
 }
 
-main "$@"
+# Sourced by the tests for its functions; executed it runs the installer
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

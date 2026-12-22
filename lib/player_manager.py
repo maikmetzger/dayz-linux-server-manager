@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from typing import Optional, Dict, List, Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fileutil import atomic_write_text  # noqa: E402
 from rowfmt import FIELD_SEP, field  # noqa: E402
 
 
@@ -46,11 +47,11 @@ class SessionManager:
     def _save(self) -> None:
         """Save sessions to JSON file."""
         try:
-            os.makedirs(os.path.dirname(self.sessions_file), exist_ok=True)
-            with open(self.sessions_file, 'w') as f:
-                json.dump(self.sessions, f, indent=2)
-        except IOError:
-            pass
+            os.makedirs(os.path.dirname(os.path.abspath(self.sessions_file)), exist_ok=True)
+            atomic_write_text(self.sessions_file, json.dumps(self.sessions, indent=2))
+        except OSError as e:
+            # join times are a convenience: the player list still works without them
+            print(f"WARN: cannot save {self.sessions_file}: {e}", file=sys.stderr)
 
     def get_or_create_session(self, guid: str, now_ts: Optional[int] = None) -> int:
         """Get existing session join time or create new one.

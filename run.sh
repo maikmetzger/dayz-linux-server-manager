@@ -48,6 +48,7 @@ SERVERMODS_ARGS_FILE="${DZ_STATE}/servermods.args"
 log(){ printf '[%s] %s\n' "$(date -Is)" "$*"; }
 warn(){ printf '[%s] WARN: %s\n' "$(date -Is)" "$*" >&2; }
 die(){ printf '[%s] ERROR: %s\n' "$(date -Is)" "$*" >&2; exit 1; }
+error_msg(){ printf '[%s] ERROR: %s\n' "$(date -Is)" "$*" >&2; }
 
 is_cmd(){ command -v "$1" >/dev/null 2>&1; }
 
@@ -141,11 +142,24 @@ run_steamcmd_workshop_multi() {
     die "Workshop mod download requires a Steam account. Set STEAM_USER/STEAM_PASS (not anonymous)."
   fi
   [[ -n "${STEAM_PASS}" ]] || die "STEAM_PASS is empty but STEAM_USER is set."
-  # NOTE: steamcmd often returns non-zero even on success; don't let set -e kill us
-  run_steamcmd_script "${STEAM_USER} ${STEAM_PASS}" "$@" || {
-    local rc=$?
-    warn "SteamCMD exited with code $rc (may be normal for 'already up to date')"
-  }
+  # steamcmd often returns non-zero even on success, so its exit code alone
+  # says little; its output says whether the login or an item failed.
+  local out rc=0
+  out=$(mktemp "${DZ_STEAM_TMPDIR:-/dev/shm}/steamcmd-out.XXXXXX" 2>/dev/null) || out=$(mktemp)
+  run_steamcmd_script "${STEAM_USER} ${STEAM_PASS}" "$@" > >(tee "${out}") || rc=$?
+  wait $! 2>/dev/null || true   # let tee finish writing
+  [[ "${rc}" -eq 0 ]] || warn "SteamCMD exited with code ${rc} (may be normal for 'already up to date')"
+  if steamcmd_output_failed "${out}"; then
+    rm -f "${out}"
+    error_msg "SteamCMD reported a failed login or download (see above)."
+    return 1
+  fi
+  rm -f "${out}"
+}
+
+# True when steamcmd output (file) shows a failed login or workshop item
+steamcmd_output_failed() {
+  grep -qE 'ERROR! Download item|FAILED (login|with result)|Login Failure|Invalid Password|Two-factor code mismatch|Rate Limit Exceeded' "$1"
 }
 
 read_ids() {
@@ -271,10 +285,13 @@ sync_mod_list() {
   done <<< "${ids}"
 
   log "Downloading workshop items from ${list_file}..."
-  run_steamcmd_workshop_multi "${args[@]}"
+  local rc=0
+  run_steamcmd_workshop_multi "${args[@]}" || rc=1
   log "Workshop download finished."
 
-  mod_list_apply_fixes "$list_file" "$out_args_file"
+  # link what is there even after a failure; the exit code reports it
+  mod_list_apply_fixes "$list_file" "$out_args_file" || rc=1
+  return "${rc}"
 }
 
 mod_list_apply_fixes() {
@@ -289,7 +306,7 @@ mod_list_apply_fixes() {
   fi
 
   mkdir -p "${KEYS_DIR}"
-  local mod_args=""
+  local mod_args="" missing=0
   
   # Track valid mods for garbage collection
   # We use an associative array to store "valid" IDs
@@ -333,6 +350,7 @@ mod_list_apply_fixes() {
       fi
     else
       warn "Workshop content missing for id=${id} (expected ${mod_dir})"
+      missing=$((missing + 1))
     fi
   done <<< "${ids}"
 
@@ -369,6 +387,10 @@ mod_list_apply_fixes() {
 
   echo -n "${mod_args}" > "${out_args_file}"
   chmod 600 "${out_args_file}" || true
+  if [[ "${missing}" -gt 0 ]]; then
+    error_msg "${missing} mod(s) of ${list_file} are not downloaded; the server starts without them."
+    return 1
+  fi
 }
 
 sync_mods()       { sync_mod_list "${MODS_FILE}" "${MODS_ARGS_FILE}"; }
@@ -440,7 +462,8 @@ wipe_data() {
 
 server_proc_pid() {
   # best-effort: find the DayZ server process in this container
-  pgrep -f "DayZServer" | head -n1 || true
+  # exact process name: -f also matched this script's own healthcheck shell
+  { pgrep -x DayZServer || pgrep -x DayZServer_x64; } | head -n1 || true
 }
 
 status() {
@@ -493,15 +516,16 @@ start_foreground() {
   # This ensures the command-line always matches the current mod list
   # -------------------------------------------------------------------------
   log "Regenerating mod arguments from config files..."
-  fix_mods
-  fix_servermods
+  # a missing mod is reported but does not stop the start (as before)
+  fix_mods || warn "Starting without the missing mods of ${MODS_FILE}"
+  fix_servermods || warn "Starting without the missing server mods of ${SERVERMODS_FILE}"
   log "Mod arguments updated."
 
   # Optional: Full sync (downloads) on DZ_SYNC_ON_START=1
   if [[ "${DZ_SYNC_ON_START}" == "1" ]]; then
     log "DZ_SYNC_ON_START=1, running full sync..."
-    if [[ -n "$(read_ids "${MODS_FILE}" || true)" ]]; then sync_mods; fi
-    if [[ -n "$(read_ids "${SERVERMODS_FILE}" || true)" ]]; then sync_servermods; fi
+    if [[ -n "$(read_ids "${MODS_FILE}" || true)" ]]; then sync_mods || warn "Mod sync failed, starting anyway"; fi
+    if [[ -n "$(read_ids "${SERVERMODS_FILE}" || true)" ]]; then sync_servermods || warn "Server mod sync failed, starting anyway"; fi
   fi
 
   # Ensure args files exist
@@ -562,8 +586,12 @@ start_foreground() {
       rcon_pass=$(grep "^RConPassword" "${DZ_CONFIG_DIR}/BEServer_x64.cfg" 2>/dev/null | awk '{print $2}' | tr -d '\r' || true)
     fi
 
-    # Calculate RCON port (game port + 3)
-    local rcon_port=$((DZ_PORT + 3))
+    # RCON port: RConPort from BEServer_x64.cfg, else game port + 3 (as lib/rcon_lib.sh)
+    local rcon_port=$((DZ_PORT + 3)) cfg_port=""
+    if [[ -f "${DZ_CONFIG_DIR}/BEServer_x64.cfg" ]]; then
+      cfg_port=$(grep -E '^RConPort[[:space:]]+[0-9]+' "${DZ_CONFIG_DIR}/BEServer_x64.cfg" 2>/dev/null | awk '{print $2}' | tr -d '\r' | head -n 1 || true)
+    fi
+    [[ "${cfg_port}" =~ ^[0-9]+$ ]] && rcon_port="${cfg_port}"
 
     # Start daemon with environment variables
     DZ_STATE="/dayz/state" \

@@ -6,7 +6,9 @@ serverDZ.cfg or a CE XML truncated, and the server will not start from
 a half file. With a rename the old file stays intact until the new one
 is complete.
 """
+import fcntl
 import os
+import sys
 import tempfile
 
 
@@ -45,3 +47,22 @@ def atomic_write_text(path, text, encoding='utf-8'):
 def atomic_write_tree(tree, path, **write_kwargs):
     """ElementTree.write() into a temp file, then rename it over `path`."""
     atomic_write(path, lambda f: tree.write(f, **write_kwargs))
+
+
+def lock_file(path):
+    """Hold an exclusive lock on PATH.lock until the process ends.
+
+    The ban expiry daemon (server container) and the manager both update
+    bans.json; without the lock one read-modify-write can undo the other.
+    Returns the open lock file (keep a reference), or None when the lock
+    file cannot be created (read only folder): then a warning is printed.
+    """
+    lock_path = path + '.lock'
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(lock_path)), exist_ok=True)
+        handle = open(lock_path, 'a')
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        return handle
+    except OSError as e:
+        print(f"WARN: cannot lock {lock_path}: {e}", file=sys.stderr)
+        return None

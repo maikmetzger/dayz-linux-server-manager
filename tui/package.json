@@ -1,0 +1,19 @@
+{
+  "name": "dayz-manager-tui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/main.tsx",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@opentui/core": "0.9.17",
+    "@opentui/solid": "0.9.17",
+    "solid-js": "1.9.20"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}

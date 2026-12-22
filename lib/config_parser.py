@@ -33,9 +33,10 @@ from fileutil import atomic_write_text
 class CfgParser:
     """Parser for DayZ CFG files (key = value; format)"""
     
-    # Regex patterns
+    # Regex patterns. A quoted value may hold a ";" (hostname = "A; B";): the
+    # value is a whole quoted string, or bare text up to the first ";".
     KEY_VALUE_PATTERN = re.compile(
-        r'^(\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+?)\s*;(.*)$'
+        r'^(\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*("[^"]*"|\'[^\']*\'|[^;]+?)\s*;(.*)$'
     )
     
     def __init__(self, path: str):
@@ -115,6 +116,9 @@ class CfgParser:
     
     def set(self, key: str, value: str) -> bool:
         """Set a value by key. Returns True if key was found and updated."""
+        # DayZ has no escapes: a quote or line break would end the value early
+        if '"' in value or '\n' in value or '\r' in value:
+            raise ValueError(f"{key}: double quotes and line breaks are not allowed in a value")
         for i, line in enumerate(self.lines):
             match = self.KEY_VALUE_PATTERN.match(line)
             if match and match.group(2) == key:
@@ -125,7 +129,13 @@ class CfgParser:
                 self.lines[i] = f"{indent}{key} = {formatted_value};{comment}\n"
                 self.save()
                 return True
-        return False
+        # Not in the file yet (an editor lists every known key): add it at the
+        # end; top level settings may follow the Missions class in DayZ.
+        if self.lines and not self.lines[-1].endswith('\n'):
+            self.lines[-1] += '\n'
+        self.lines.append(f"{key} = {self._format_value(value, '')};\n")
+        self.save()
+        return True
 
 
 # =============================================================================
@@ -183,13 +193,18 @@ class BEServerParser:
     
     def set(self, key: str, value: str) -> bool:
         """Set a value by key. Returns True if key was found and updated."""
+        # BattlEye splits on whitespace: a space would cut the value, a line break add a key
+        if not value or re.search(r'\s', value):
+            raise ValueError(f"{key}: the value must not be empty or contain spaces")
         for i, line in enumerate(self.lines):
             match = self.KEY_VALUE_PATTERN.match(line.strip())
             if match and match.group(1) == key:
                 self.lines[i] = f"{key} {value}\n"
                 self.save()
                 return True
-        # Key not found - add it
+        # Key not found - add it, on its own line even when the file has no final newline
+        if self.lines and not self.lines[-1].endswith('\n'):
+            self.lines[-1] += '\n'
         self.lines.append(f"{key} {value}\n")
         self.save()
         return True
@@ -295,7 +310,7 @@ def main():
     except FileNotFoundError as e:
         output_json({"status": "error", "message": str(e)})
         sys.exit(1)
-    except NotImplementedError as e:
+    except (NotImplementedError, ValueError) as e:
         output_json({"status": "error", "message": str(e)})
         sys.exit(1)
     except Exception as e:

@@ -65,7 +65,8 @@ scan_instances() {
         [[ -n "${seen_dirs[$real_dir]:-}" ]] && continue
         seen_dirs["$real_dir"]=1
         
-        name="$(grep '^INSTANCE_NAME=' "$marker" 2>/dev/null | cut -d= -f2- | tr -d '"')"
+        # || true: a marker without INSTANCE_NAME ended the whole TUI (pipefail + set -e)
+        name="$(grep '^INSTANCE_NAME=' "$marker" 2>/dev/null | cut -d= -f2- | tr -d '"' || true)"
         [[ -z "$name" ]] && name="$(basename "$dir")"
         container="dayz-${name}"
         

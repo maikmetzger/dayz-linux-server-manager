@@ -1,0 +1,103 @@
+# Builds the server and manager images and publishes them on ghcr.io.
+#   main      -> :latest and :sha-<commit>
+#   tag v*    -> :<version> (v1.2.3 -> 1.2.3) as well
+#   PRs       -> built and tested, not pushed
+# Each image carries the dayz.src-hash label a local build would get
+# (docker/image-hash.sh), so lib/stack.sh can tell whether a published server
+# image matches the sources of a checkout before it uses it.
+# The packages start private on ghcr.io: set them to public once in the
+# package settings, or install.sh cannot pull without a login.
+name: images
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'lib/**'
+      - 'tui/**'
+      - 'run.sh'
+      - 'dayz-manager'
+      - 'install.sh'
+      - '.github/workflows/images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Python and shell tests
+        run: |
+          pip install pytest
+          python3 -m pytest -q tests/
+          bash -n lib/*.sh *.sh dayz-manager docker/manager/entrypoint.sh docker/image-hash.sh
+      - name: UI tests
+        working-directory: tui
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun test
+
+  images:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [server, manager]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image name and source hash
+        id: meta
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "name=ghcr.io/${owner}/dayz-${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+          echo "hash=$(bash docker/image-hash.sh ${{ matrix.image }})" >> "$GITHUB_OUTPUT"
+      - uses: docker/metadata-action@v5
+        id: tags
+        with:
+          images: ${{ steps.meta.outputs.name }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+          labels: |
+            dayz.src-hash=${{ steps.meta.outputs.hash }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The server image is built for 1000:1000 (DAYZ_DEFAULT_IDS in lib/stack.sh);
+      # other owners build their own on the host, the hash label tells them apart.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/${{ matrix.image }}/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            PUID=1000
+            PGID=1000
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: ${{ steps.tags.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

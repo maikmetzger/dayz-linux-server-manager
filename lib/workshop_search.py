@@ -8,8 +8,14 @@ import argparse
 import os
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fileutil import atomic_write_text  # noqa: E402
+
 DAYZ_APPID = "221100"
-CACHE_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "workshop_cache_v3.json")
+# DAYZ_MANAGER_DATA points into the volume inside the manager container, so
+# the cache survives the --rm container (see docker/manager/Dockerfile).
+CACHE_DIR = os.environ.get("DAYZ_MANAGER_DATA") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+CACHE_FILE = os.path.join(CACHE_DIR, "workshop_cache_v3.json")
 CACHE_EXPIRY_SEARCH = 3600 # 1 hour
 CACHE_EXPIRY_DETAILS = 86400 # 24 hours
 
@@ -33,7 +39,7 @@ def load_cache():
 def save_cache(cache):
     try:
         os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, 'w', encoding='utf-8') as f: json.dump(cache, f, indent=2)
+        atomic_write_text(CACHE_FILE, json.dumps(cache, indent=2))
     except OSError as e:
         # Not fatal, but never silent: the next run will just re-fetch
         print(f"WARN: could not write cache {CACHE_FILE}: {e}", file=sys.stderr)
@@ -408,7 +414,7 @@ def get_mod_details(mod_ids, recursive=False, update_rules=None):
                 if iid not in rules['dependencies'] or rules['dependencies'][iid] != deps:
                     rules['dependencies'][iid] = deps; ch = True
             if ch:
-                with open(update_rules, 'w') as f: json.dump(rules, f, indent=4)
+                atomic_write_text(update_rules, json.dumps(rules, indent=4))
         except Exception as e: print(f"Rules Update Error: {e}", file=sys.stderr)
         
     return final_results

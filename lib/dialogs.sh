@@ -306,7 +306,11 @@ run_with_output() {
     printf "%s%s%s\n" "$RED$BOLD" "═══ $title ═══" "$RESET"
     printf "%s%s%s\n\n" "$DIM" "Running: ${cmd[*]}" "$RESET"
     
-    "${cmd[@]}" 2>&1 || true
+    # exit code in RUN_RC for callers that act on it; the function itself
+    # returns 0 so no caller under set -e ends on a failed command
+    RUN_RC=0
+    "${cmd[@]}" 2>&1 || RUN_RC=$?
+    [[ "${RUN_RC}" -eq 0 ]] || printf "\n%s%s(exit code %s)%s" "$RED" "$BOLD" "${RUN_RC}" "$RESET"
     
     printf "\n%s[Press any key to continue]%s" "$DIM" "$RESET"
     read -rsn1

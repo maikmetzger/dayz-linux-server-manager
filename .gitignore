@@ -18,3 +18,6 @@ lib/__pycache__/
 
 # Auto Claude data directory
 .auto-claude/
+
+# Bun dependencies of the new UI
+tui/node_modules/

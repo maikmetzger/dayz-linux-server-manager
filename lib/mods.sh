@@ -14,7 +14,12 @@ _DAYZ_MODS_LOADED=1
 # Mod Name Cache (Steam API)
 # -----------------------------------------------------------------------------
 
-MOD_CACHE_DIR="${HOME}/.cache/dayz-server-manager"
+# In the manager container HOME is temporary, so the cache lives in the volume
+if [[ -n "${DAYZ_MANAGER_DATA:-}" ]]; then
+    MOD_CACHE_DIR="${DAYZ_MANAGER_DATA}/cache"
+else
+    MOD_CACHE_DIR="${HOME}/.cache/dayz-server-manager"
+fi
 MOD_CACHE_FILE="${MOD_CACHE_DIR}/mod-names.cache"
 mkdir -p "$MOD_CACHE_DIR" 2>/dev/null || true
 
@@ -394,12 +399,15 @@ check_mod_load_order() {
     shift
     local -a current_ids=("$@")
     
-    local rules_json="${SCRIPT_DIR}/data/workshop_rules.json"
+    local rules_json
+    rules_json="$(manager_data_dir)/workshop_rules.json"
     [[ -f "$rules_json" ]] || return 0
     
     # Get dependencies from rules
     local deps
-    deps=$(python3 -c "import json, sys; r=json.load(open('$rules_json')); print(' '.join(r.get('dependencies', {}).get('$mod_id', [])))" 2>/dev/null || true)
+    # values as argv: a quote in the path broke the interpolated code
+    deps=$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print(" ".join(r.get("dependencies", {}).get(sys.argv[2], [])))' \
+        "$rules_json" "$mod_id" 2>/dev/null || true)
     
     [[ -z "$deps" ]] && return 0
     
