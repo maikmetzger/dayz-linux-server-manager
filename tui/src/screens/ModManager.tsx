@@ -169,6 +169,8 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
     if (updates === null) append("Steam not reachable, update check skipped.")
     await reload(current()?.id)
     if (res.code === 0) overlay.toast("Sync done", updates ? `${updates} mod update${updates > 1 ? "s" : ""} available.` : "Mods are in the server.")
+    else await overlay.alert("Sync failed",
+      "The mod sync failed (wrong Steam login or a mod that could not be downloaded, see the output). [SYNC NEEDED] stays until a sync succeeds.", "error")
     const fresh = await service.ceFiles(true)
     if (fresh.length > 0 && (await overlay.confirm("New CE files",
       `${fresh.length} new CE file${fresh.length === 1 ? "" : "s"} found. Link them now? (classic)`, "Link"))) {

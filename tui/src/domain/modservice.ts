@@ -56,6 +56,10 @@ export function syncText(row: Pick<ModRow, "syncDate" | "reason">): string {
   return row.syncDate
 }
 
+/** Both lists are synced even when the first fails; the exit code covers both (as server-manager.sh). */
+export const MOD_SYNC_COMMAND =
+  '/dayz/run.sh sync-mods; a=$?; /dayz/run.sh sync-servermods; b=$?; [ "$a" -eq 0 ] && [ "$b" -eq 0 ]'
+
 export class ModService {
   readonly files: InstanceModFiles
 
@@ -136,11 +140,11 @@ export class ModService {
     }
   }
 
-  /** Copies the mods into the server (run.sh sync-mods and sync-servermods), then clears [SYNC NEEDED]. */
+  /** Copies the mods into the server (run.sh sync-mods and sync-servermods). [SYNC NEEDED]
+   *  is cleared only when both succeed: a failed login must not look like a done sync. */
   async sync(onLine: (line: string) => void): Promise<RunResult> {
-    const res = await this.deps.docker.exec(this.deps.container,
-      ["bash", "-c", "/dayz/run.sh sync-mods; /dayz/run.sh sync-servermods"], onLine)
-    await this.files.clearDirty()
+    const res = await this.deps.docker.exec(this.deps.container, ["bash", "-c", MOD_SYNC_COMMAND], onLine)
+    if (res.code === 0) await this.files.clearDirty()
     return res
   }
 

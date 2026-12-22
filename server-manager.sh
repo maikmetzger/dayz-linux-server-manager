@@ -509,15 +509,23 @@ _mod_manager_info() {
     needs_rebuild=1
 }
 
+# Both lists are synced even when the first fails; the exit code covers both
+MOD_SYNC_COMMAND='/dayz/run.sh sync-mods; a=$?; /dayz/run.sh sync-servermods; b=$?; [ "$a" -eq 0 ] && [ "$b" -eq 0 ]'
+
 # [S] sync the mod files into the container, refresh the update cache and
 # offer to activate the CE files the mods ship
 _mod_manager_sync() {
     _mod_manager_require_running "sync" || return 0
-    run_with_output "Syncing All Mods" $DOCKER exec "$SELECTED_CONTAINER" bash -c "/dayz/run.sh sync-mods; /dayz/run.sh sync-servermods" || true
+    run_with_output "Syncing All Mods" $DOCKER exec "$SELECTED_CONTAINER" bash -c "$MOD_SYNC_COMMAND" || true
+    needs_rebuild=1
+    if [[ "${RUN_RC:-1}" -ne 0 ]]; then
+        # keep [SYNC NEEDED]: the mods on the server are not what mods.txt says
+        show_message "The mod sync failed (wrong Steam login or a mod that could not be downloaded). [SYNC NEEDED] stays until a sync succeeds." "Sync failed"
+        return 0
+    fi
     dirty=0
     rm -f "$needs_sync_file" "$pending_mods_file"
     pending_sync_mods=""
-    needs_rebuild=1
 
     show_progress_start "Sync" "Refreshing update cache..."
     local workshop_path="${SELECTED_DIR}/data/serverfiles/steamapps/workshop/content/221100"

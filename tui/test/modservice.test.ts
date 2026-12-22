@@ -99,3 +99,18 @@ test("CE scan needs a mission folder and passes both mod lists", async () => {
   expect(args.filter((a) => a === "--mods-file")).toHaveLength(2)
   expect(args.join(" ")).toContain(`--ignore-file ${join(mission, "CustomCE", ".ce_ignored.json")}`)
 })
+
+test("a failed sync keeps [SYNC NEEDED], a good one clears it", async () => {
+  const flag = join(dir, "data", "config", ".needs_sync")
+  await writeFile(flag, "")
+  let code = 1
+  runner.answer = (cmd) => cmd.includes("exec") ? { code, stdout: "", stderr: "" } : undefined
+  const svc = service()
+  expect((await svc.sync(() => {})).code).toBe(1)
+  expect(await Bun.file(flag).exists()).toBe(true)
+  code = 0
+  expect((await svc.sync(() => {})).code).toBe(0)
+  expect(await Bun.file(flag).exists()).toBe(false)
+  const exec = runner.calls.find((c) => c.cmd.includes("exec"))!
+  expect(exec.cmd.at(-1)).toContain('[ "$a" -eq 0 ] && [ "$b" -eq 0 ]')
+})
