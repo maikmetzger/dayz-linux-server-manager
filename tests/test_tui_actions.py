@@ -80,5 +80,25 @@ class TuiActionKeysTest(unittest.TestCase):
         self.assertIn("unknown=2", out.stdout)
 
 
+    def test_single_action_reaches_every_mod_action(self):
+        # --action KEY tries run_main_action first, then run_mod_action; a key
+        # only run_mod_action knows (modular-loot) must not end as "unknown"
+        script = (
+            'source lib/colors.sh; source lib/utils.sh; '
+            'select_instance_by_name() { return 0; }; '
+            'run_main_action() { [[ "$1" == start ]] && { echo main:$1; return 0; }; return 2; }; '
+            'run_mod_action() { echo mod:$1:$2; [[ "$1" == modular-loot || "$1" == ce-cleanup ]] || return 2; }; '
+            'eval "$(sed -n \'/^run_single_action() {/,/^}/p\' server-manager.sh)"; '
+            'run_single_action start alpha; echo "rc=$?"; '
+            'run_single_action modular-loot alpha; echo "rc=$?"; '
+            'run_single_action ce-cleanup alpha 123; echo "rc=$?"; '
+            'run_single_action nope alpha; echo "rc=$?"'
+        )
+        out = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(out.stdout.split(), [
+            "main:start", "rc=0", "mod:modular-loot:", "rc=0", "mod:ce-cleanup:123", "rc=0", "mod:nope:", "rc=2",
+        ], out.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

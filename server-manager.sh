@@ -960,8 +960,12 @@ run_single_action() {
         return 2
     fi
     case "$action" in
-        ce-link|ce-cleanup|mod-info) run_mod_action "$action" "$mid" ;;
-        *) run_main_action "$action" ;;
+        *) run_main_action "$action" || {
+               # not a main menu key: one of the Mod Manager steps (returns 2 when unknown)
+               local rc=$?
+               [[ $rc -eq 2 ]] || return "$rc"
+               run_mod_action "$action" "$mid"
+           } ;;
     esac
 }
 
