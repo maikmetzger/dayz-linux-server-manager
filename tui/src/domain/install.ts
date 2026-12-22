@@ -44,8 +44,13 @@ export function randomSecret(length = 20): string {
 
 const portOf = (text: string) => (/^\d+$/.test(text) ? Number(text) : NaN)
 
+/** Host networking unless the launcher asks for bridge mode (Windows, macOS: DAYZ_NETWORK_DEFAULT=bridge). */
+export function defaultHostNetwork(env: Record<string, string | undefined> = process.env): boolean {
+  return env.DAYZ_NETWORK_DEFAULT !== "bridge"
+}
+
 /** A form with a free name and free ports next to the existing instances, random passwords. */
-export function defaultForm(instances: Instance[]): InstallForm {
+export function defaultForm(instances: Instance[], hostNetwork = defaultHostNetwork()): InstallForm {
   const names = new Set(instances.map((i) => i.name.toLowerCase()))
   let n = 1
   while (names.has(`server${n}`)) n++
@@ -55,7 +60,7 @@ export function defaultForm(instances: Instance[]): InstallForm {
   let query = BASE_QUERY_PORT
   while (queries.has(query) || [port, ...instances.map((i) => portOf(i.port))].some((base) => inGameRange(query, base))) query++
   return {
-    name: `server${n}`, hostNetwork: true, port: String(port), queryPort: String(query),
+    name: `server${n}`, hostNetwork, port: String(port), queryPort: String(query),
     steamUser: "", steamPass: "", adminPass: randomSecret(), rconPass: randomSecret(), start: true,
   }
 }

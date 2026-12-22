@@ -20,6 +20,15 @@ DAYZ_VOLUME="${DAYZ_VOLUME:-dayz-servers}"
 DAYZ_SERVER_IMAGE="${DAYZ_SERVER_IMAGE:-dayz-server:local}"
 DAYZ_MANAGER_IMAGE="${DAYZ_MANAGER_IMAGE:-dayz-manager:local}"
 
+# Images the GitHub Action publishes (.github/workflows/images.yml). The server
+# image there is built for 1000:1000; ensure_server_image pulls it only when its
+# source hash label matches what this checkout would build.
+DAYZ_REGISTRY="${DAYZ_REGISTRY:-ghcr.io/maikmetzger}"
+DAYZ_REMOTE_SERVER_IMAGE="${DAYZ_REMOTE_SERVER_IMAGE:-${DAYZ_REGISTRY}/dayz-server:latest}"
+DAYZ_REMOTE_MANAGER_IMAGE="${DAYZ_REMOTE_MANAGER_IMAGE:-${DAYZ_REGISTRY}/dayz-manager:latest}"
+# Owner the published server image is built for
+DAYZ_DEFAULT_IDS="1000:1000"
+
 # Mount point of the volume inside the manager container
 DAYZ_SERVERS_MOUNT="/servers"
 
@@ -94,7 +103,9 @@ stack_src_hash() {
 # Files the manager image is built from (sorted, relative to SCRIPT_DIR)
 stack_manager_sources() {
     (cd "${SCRIPT_DIR}" && find . \
-        \( -path ./.git -o -path ./.claude -o -path ./.auto-claude -o -path ./tests -o -path ./docs -o -path ./tui/node_modules -o -path ./tui/test -o -name '__pycache__' \) -prune -o \
+        \( -path ./.git -o -path ./.claude -o -path ./.auto-claude -o -path ./.github -o -path ./.shots -o -path ./.handoff \
+           -o -path ./.agent -o -path ./.pytest_cache -o -path ./tests -o -path ./docs -o -path ./tui/node_modules -o -path ./tui/test \
+           -o -name '__pycache__' \) -prune -o \
         -type f ! -name '*.pyc' ! -name '*.md' ! -name 'workshop_cache*.json' -print \
         | sed 's#^\./##' | LC_ALL=C sort)
 }
@@ -118,23 +129,56 @@ stack_build_image() {
     ok "Image ${tag} is up to date."
 }
 
-# Server image, built for the given owner (files in the volume belong to it)
+# Source hash of the server image for an owner (label value, see stack_build_image)
+# Usage: hash="$(server_image_hash PUID PGID)"
+server_image_hash() {
+    stack_src_hash "$1:$2" "${DAYZ_SERVER_IMAGE_SOURCES[@]}"
+}
+
+# Pull the published server image and tag it as the local one, but only when it
+# was built from the same sources for the same owner (its hash label matches).
+# Usage: pull_server_image HASH
+pull_server_image() {
+    local hash="$1"
+    [[ "${DAYZ_PULL_IMAGES:-1}" == "1" ]] || return 1
+    info "Pulling ${DAYZ_REMOTE_SERVER_IMAGE} ..."
+    "${DOCKER_ARR[@]}" pull -q "${DAYZ_REMOTE_SERVER_IMAGE}" >/dev/null 2>&1 || { info "Not available, building instead."; return 1; }
+    if [[ "$(stack_image_hash "${DAYZ_REMOTE_SERVER_IMAGE}")" != "${hash}" ]]; then
+        info "The published image is from other sources, building instead."
+        return 1
+    fi
+    "${DOCKER_ARR[@]}" tag "${DAYZ_REMOTE_SERVER_IMAGE}" "${DAYZ_SERVER_IMAGE}" || return 1
+    ok "Image ${DAYZ_SERVER_IMAGE} is up to date (pulled)."
+}
+
+# Server image, built for the given owner (files in the volume belong to it).
+# For the default owner the published image saves the build (steamcmd download).
 # Usage: ensure_server_image PUID PGID [FORCE]
 ensure_server_image() {
     local puid="$1" pgid="$2" force="${3:-0}"
     local hash
-    hash="$(stack_src_hash "${puid}:${pgid}" "${DAYZ_SERVER_IMAGE_SOURCES[@]}")"
-    stack_build_image "${DAYZ_SERVER_IMAGE}" docker/server/Dockerfile "${hash}" "${force}" \
+    hash="$(server_image_hash "${puid}" "${pgid}")"
+    if [[ "${force}" != "1" && "$(stack_image_hash "${DAYZ_SERVER_IMAGE}")" == "${hash}" ]]; then
+        return 0
+    fi
+    if [[ "${force}" != "1" && "${puid}:${pgid}" == "${DAYZ_DEFAULT_IDS}" ]] && pull_server_image "${hash}"; then
+        return 0
+    fi
+    stack_build_image "${DAYZ_SERVER_IMAGE}" docker/server/Dockerfile "${hash}" 1 \
         --build-arg "PUID=${puid}" --build-arg "PGID=${pgid}"
 }
 
 # Manager image with this checkout's Bash TUI inside
 # Usage: ensure_manager_image [FORCE]
-ensure_manager_image() {
-    local force="${1:-0}" hash
+manager_image_hash() {
     local -a files=()
     mapfile -t files < <(stack_manager_sources)
-    hash="$(stack_src_hash "manager" "${files[@]}")"
+    stack_src_hash "manager" "${files[@]}"
+}
+
+ensure_manager_image() {
+    local force="${1:-0}" hash
+    hash="$(manager_image_hash)"
     stack_build_image "${DAYZ_MANAGER_IMAGE}" docker/manager/Dockerfile "${hash}" "${force}"
 }
 
@@ -152,4 +196,49 @@ ensure_servers_volume() {
         -v "${DAYZ_VOLUME}:${DAYZ_SERVERS_MOUNT}" "${DAYZ_MANAGER_IMAGE}" \
         "${puid}:${pgid}" "${DAYZ_SERVERS_MOUNT}" || return 1
     ok "Created volume ${DAYZ_VOLUME}."
+}
+
+# -----------------------------------------------------------------------------
+# Running as the owner (Docker Desktop)
+# -----------------------------------------------------------------------------
+# On Linux the launcher starts the manager with --user and the socket's group.
+# Docker Desktop (Windows, macOS) gives no host side view of the socket, so the
+# launcher starts the manager as root with DAYZ_RUN_AS=UID:GID and the
+# entrypoint drops to that owner here. When the socket's group cannot be used,
+# a root owned socat relay hands the owner a socket of its own.
+
+# Group id that gives UID:GID write access to SOCK, empty when none does
+# Usage: gid="$(socket_access_group SOCK UID GID)"
+socket_access_group() {
+    local sock="$1" uid="$2" gid="$3" group
+    group="$(stat -c %g "${sock}" 2>/dev/null)" || return 1
+    setpriv --reuid="${uid}" --regid="${gid}" --groups="${group}" -- test -w "${sock}" 2>/dev/null || return 1
+    echo "${group}"
+}
+
+# Socket relay owned by UID (socat runs as root and outlives the exec below)
+# Usage: start_socket_relay SOCK RELAY UID
+start_socket_relay() {
+    local sock="$1" relay="$2" uid="$3" i
+    rm -f "${relay}"
+    socat "UNIX-LISTEN:${relay},fork,user=${uid},mode=600" "UNIX-CONNECT:${sock}" </dev/null >/dev/null 2>&1 &
+    for ((i = 0; i < 50; i++)); do
+        [[ -S "${relay}" ]] && return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+# Replace this root process with the same command as DAYZ_RUN_AS (UID:GID).
+# Usage: exec_as_owner COMMAND [ARGS...]
+exec_as_owner() {
+    local ids="${DAYZ_RUN_AS}" sock="${DAYZ_DOCKER_SOCK:-/var/run/docker.sock}" uid gid group
+    [[ "${ids}" =~ ^[0-9]+:[0-9]+$ ]] || die "DAYZ_RUN_AS must be UID:GID, not '${ids}'."
+    uid="${ids%%:*}" gid="${ids##*:}"
+    if group="$(socket_access_group "${sock}" "${uid}" "${gid}")"; then
+        exec env -u DAYZ_RUN_AS setpriv --reuid="${uid}" --regid="${gid}" --groups="${group}" -- "$@"
+    fi
+    local relay="${DAYZ_RELAY_SOCK:-/tmp/dayz-docker.sock}"
+    start_socket_relay "${sock}" "${relay}" "${uid}" || die "No access to ${sock} for ${ids}."
+    exec env -u DAYZ_RUN_AS DOCKER_HOST="unix://${relay}" setpriv --reuid="${uid}" --regid="${gid}" --clear-groups -- "$@"
 }

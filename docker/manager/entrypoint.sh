@@ -3,8 +3,9 @@
 # DayZ Manager Container Entrypoint
 # =============================================================================
 # Started by the host launcher (dayz-manager). Commands:
-#   tui                    Bash TUI (server-manager.sh)                user
-#   preview                new OpenTUI app (tui/), phase 2             user
+#   app                    the server manager (OpenTUI app in tui/)     user
+#   classic                old Bash TUI (server-manager.sh)             user
+#   images [--force]       pull or build the server image (release)     user
 #   install [ARGS]         instance installer (install-dayz-docker.sh) user
 #   migrate                move old ~/servers instances into the volume  root
 #   export NAME [--all]    copy instance files to /transfer             root
@@ -37,6 +38,14 @@ upgrade_instance_files() {
     upgrade_steam_credentials
 }
 
+# Server image for the owner the launcher passed (PUID/PGID): the published one
+# when it matches, else built from the sources in this image
+build_server_image() {
+    local force=0
+    [[ "${1:-}" == "--force" ]] && force=1
+    ensure_server_image "${PUID:?}" "${PGID:?}" "${force}"
+}
+
 # Print "GAME_PORT QUERY_PORT" from an instance marker
 print_ports() {
     local name="$1"
@@ -47,12 +56,22 @@ print_ports() {
     echo "$(marker_get "${marker}" DZ_PORT) $(marker_get "${marker}" DZ_QUERY_PORT)"
 }
 
+# Commands that run as the owner of the instance files, never as root
+is_owner_command() {
+    case "$1" in app|preview|classic|tui|install|images|shell) return 0 ;; *) return 1 ;; esac
+}
+
 main() {
-    local cmd="${1:-tui}"
+    local cmd="${1:-app}"
+    # Docker Desktop launcher: started as root, continue as the owner
+    if [[ -n "${DAYZ_RUN_AS:-}" && "$(id -u)" == "0" ]] && is_owner_command "${cmd}"; then
+        exec_as_owner "$0" "$@"
+    fi
     [[ $# -gt 0 ]] && shift
     case "${cmd}" in
-        tui)     seed_manager_data; upgrade_instance_files; exec bash "${SCRIPT_DIR}/server-manager.sh" ;;
-        preview) seed_manager_data; upgrade_instance_files; cd "${SCRIPT_DIR}/tui" && exec bun src/main.tsx ;;
+        app|preview)  seed_manager_data; upgrade_instance_files; cd "${SCRIPT_DIR}/tui" && exec bun src/main.tsx ;;
+        classic|tui)  seed_manager_data; upgrade_instance_files; exec bash "${SCRIPT_DIR}/server-manager.sh" ;;
+        images)  build_server_image "$@" ;;
         install) seed_manager_data; exec bash "${SCRIPT_DIR}/install-dayz-docker.sh" "$@" ;;
         migrate) source "${SCRIPT_DIR}/lib/migrate.sh"; migrate_all "/legacy" ;;
         export)  source "${SCRIPT_DIR}/lib/transfer.sh"; transfer_export "$@" ;;

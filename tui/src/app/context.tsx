@@ -36,7 +36,10 @@ export type AppDeps = {
   rcon(inst: Instance): RconClient
   /** Steam display name of a Steam64 ID (public profile), the last digits when offline. */
   steamName(id: string): Promise<string>
-  quit(): void
+  /** Published manager image this UI runs from (dayz-manager release mode), null in a git checkout. */
+  release: string | null
+  /** Leaves the UI; the launcher reads the exit code (RESTART_EXIT_CODE: update and start again). */
+  quit(code?: number): void
 }
 
 const AppContext = createContext<AppDeps>()

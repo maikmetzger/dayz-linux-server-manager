@@ -308,12 +308,35 @@ regression tests ported where they exist.
 
 ### Phase 4: Delivery
 
-- [ ] GitHub Action builds server and manager images and pushes them to `ghcr.io`
-- [ ] `install.sh` (Linux): install Docker if missing, pull images, create `dayz-manager` launcher
-- [ ] `install.ps1` (Windows): check Docker Desktop, create volume, pull images, create launcher,
+- [x] GitHub Action builds server and manager images and pushes them to `ghcr.io`
+      (`.github/workflows/images.yml`: tests first, `:latest` and `:sha-*` on main, `:<version>` on `v*` tags)
+- [x] `install.sh` (Linux): install Docker if missing, pull images, create `dayz-manager` launcher
+- [x] `install.ps1` (Windows): check Docker Desktop, create volume, pull images, create launcher,
       default to bridge mode, hint or rule for Windows Firewall UDP ports
-- [ ] "Update manager" action (`docker pull` + restart)
+- [x] "Update manager" action (`docker pull` + restart)
 - [ ] Remove the Bash TUI, update `CLAUDE.md` rules and `README.md` requirements
+      (done in part: the new UI is the default, rules and README are updated; the Bash TUI stays as
+      `dayz-manager classic` until a real end to end run on Docker and Steam has passed)
+
+Changes against the plan:
+
+- **The server image UID is not moved to run time.** The published server image is built for
+  1000:1000, the most common first user. Every image carries a `dayz.src-hash` label (sources plus
+  owner, `docker/image-hash.sh`); `ensure_server_image` pulls the published one only when its label
+  matches what the checkout would build for the same owner, and builds locally otherwise. Nothing
+  changes for other UIDs, and no entrypoint has to `chown` the game files.
+- **Two launcher modes.** A git checkout builds both images like before. `install.sh` installs a
+  release: the launcher and `lib/` are copied out of the manager image, `release.env` names the image,
+  and the server image is prepared inside the manager (`entrypoint.sh images`), because a release has
+  no build context on the host.
+- **Docker Desktop runs the manager as root first.** The socket there belongs to root and the host
+  cannot see its group, so `dayz-manager.ps1` starts the container as root with
+  `DAYZ_RUN_AS=1000:1000`; the entrypoint drops to that owner with the socket's group, or through a
+  root owned `socat` relay when the group cannot write (`exec_as_owner` in `lib/stack.sh`).
+- **Restart after an update** goes through the launcher: the UI pulls the new manager image and exits
+  with code 75; the launcher replaces its own files from the new image and starts again, which also
+  prepares the server image from the new sources.
+- **The volume keeps the name `dayz-servers`** (not `dayz`): existing installs already use it.
 
 ## 7. Risks and open questions
 
@@ -321,7 +344,8 @@ regression tests ported where they exist.
 - **`TextTable` and `EmbeddedTerminal`** are not Solid intrinsics, they need `extend()`. Not tried yet.
 - **Handing the terminal back to Bash** works (phase 2). Screens that take over the terminal for a
   long time (RCON console, logs) still run in Bash until they are ported.
-- **Windows Firewall and LAN reachability** need a real Windows test.
+- **Windows Firewall and LAN reachability** need a real Windows test. `install.ps1` and
+  `dayz-manager.ps1` are tested with PowerShell 7 on Linux against a fake docker only.
 - **Docker socket access equals root on the host.** Not new (today the script uses `sudo docker`), but document it.
 - **File access for users who edit configs via SFTP** changes; covered by in app editors plus export/import.
 - **Image size** (~530 MB manager) may need tuning.

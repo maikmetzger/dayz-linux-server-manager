@@ -1,13 +1,14 @@
-# DayZ manager image: the Bash TUI plus everything it calls (Python 3, docker
-# CLI with compose and buildx, curl for the Steam API, nano as file editor)
-# and the new OpenTUI app in tui/ (Bun).
+# DayZ manager image: the OpenTUI app in tui/ (Bun) and the classic Bash TUI
+# plus everything they call (Python 3, docker CLI with compose and buildx, curl
+# for the Steam API, nano as file editor, socat for the Docker Desktop socket
+# relay, see exec_as_owner in lib/stack.sh).
 # Build context is the repository root (see lib/stack.sh, ensure_manager_image).
 FROM oven/bun:1.4.5 AS bun
 FROM docker:cli AS dockercli
 
 FROM python:3.12-slim
 RUN apt-get update \
-&& apt-get install -y --no-install-recommends ca-certificates curl nano procps \
+&& apt-get install -y --no-install-recommends ca-certificates curl nano procps socat \
 && rm -rf /var/lib/apt/lists/*
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
@@ -33,4 +34,4 @@ ENV DAYZ_MANAGER=1 \
     PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 ENTRYPOINT ["/app/docker/manager/entrypoint.sh"]
-CMD ["tui"]
+CMD ["app"]

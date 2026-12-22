@@ -1,5 +1,10 @@
 # Build context is the repository root (docker/manager, docker/server)
 .git
+.github
+.shots
+.handoff
+.agent
+.pytest_cache
 .claude
 .auto-claude
 tests

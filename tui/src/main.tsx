@@ -1,4 +1,4 @@
-// Entry point of the new manager UI (phase 2 of docs/PORTING.md).
+// Entry point of the manager UI (docs/PORTING.md).
 import { render } from "@opentui/solid"
 import { createCliRenderer } from "@opentui/core"
 import { App } from "./app/App"
@@ -13,6 +13,7 @@ import { bunRunner } from "./domain/process"
 import { PythonBridge, readConfigValue } from "./domain/python"
 import { Rcon } from "./domain/rcon"
 import { createSteamNames } from "./domain/admins"
+import { releaseImage } from "./domain/update"
 import { createManagerStore } from "./state/store"
 import { join } from "node:path"
 import { reportAppError } from "./app/errors"
@@ -22,9 +23,9 @@ const python = new PythonBridge(bunRunner, paths.libDir)
 const docker = new Docker(bunRunner)
 const renderer = await createCliRenderer({ exitOnCtrlC: false })
 
-function quit(): never {
+function quit(code = 0): never {
   renderer.destroy()
-  process.exit(0)
+  process.exit(code)
 }
 
 const deps: AppDeps = {
@@ -49,6 +50,7 @@ const deps: AppDeps = {
   watchStats: (inst, onSample) => docker.watchStats(inst.container, onSample),
   rcon: (inst) => new Rcon(bunRunner, docker, paths.libDir, inst),
   steamName: createSteamNames(),
+  release: releaseImage(),
   quit,
 }
 

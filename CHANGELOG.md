@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- `install.sh` (Linux): installs Docker when missing (Ubuntu, Debian), pulls the manager image and puts a `dayz-manager` command into PATH; works with `curl ... | bash`
+- `install.ps1` and `dayz-manager.ps1` (Windows, Docker Desktop): same install, bridge networking as default for new servers, `dayz-manager firewall NAME` opens the UDP ports in Windows Firewall
+- GitHub Action builds and tests the server and manager images and publishes them on `ghcr.io`
+- `dayz-manager update` and "Update manager" (key u on the instance list): pull the new manager image, update the launcher, restart
+- The published server image is pulled instead of built when it matches the sources and the owner (1000:1000); other owners still build their own
 - `./dayz-manager`: the manager runs in its own Docker container; the host only needs Docker
 - All instances live in one Docker volume (`dayz-servers`), each data folder mounted as a volume subpath
 - Server image with `run.sh` and the ban expiry daemon built in (`docker/server/Dockerfile`)
@@ -33,6 +38,7 @@
 - Installer passwords can come from `DAYZ_STEAM_PASS`, `DAYZ_ADMIN_PASS`, `DAYZ_RCON_PASS` instead of options visible in `ps`
 
 ### Changed
+- `./dayz-manager` opens the new UI; the Bash menu stays reachable as `dayz-manager classic` for now
 - `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container
 - "Update run.sh" in the installer became "Rebuild Server Image"; running servers are recreated on the new image
 - Workshop cache and rules are kept in the volume (`.manager/`) instead of the checkout

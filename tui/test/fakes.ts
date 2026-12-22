@@ -151,6 +151,8 @@ export type FakeApp = {
   /** Steam answers for mod names: id -> title. */
   steamNames: Record<string, string>
   quits: number
+  /** Exit code of the last quit() */
+  quitCode?: number
   /** Commands handed the terminal (nano, docker exec -it). */
   terminal: string[][]
   /** Exit code of the next terminal commands. */
@@ -213,8 +215,10 @@ export function fakeApp(instances: Instance[], details: InstanceDetails = NO_DET
     watchStats: (inst, onSample) => docker.watchStats(inst.container, onSample),
     rcon: () => fake.rcon,
     steamName: async (id) => fake.steamProfiles[id] ?? id.slice(-6),
-    quit: () => {
+    release: null,
+    quit: (code) => {
       fake.quits++
+      fake.quitCode = code
     },
   }
   return fake

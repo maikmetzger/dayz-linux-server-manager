@@ -39,7 +39,7 @@ async function type(t: Setup, text: string) {
 }
 
 /** Instances live in a temp servers root, so delete only ever touches test folders. */
-async function sandboxApp(names: string[]) {
+async function sandboxApp(names: string[], release: string | null = null, width = 120) {
   const root = await mkdtemp(join(tmpdir(), "servers-ui-"))
   dirs.push(root)
   const list: Instance[] = []
@@ -51,7 +51,8 @@ async function sandboxApp(names: string[]) {
   }
   const app = fakeApp(list)
   app.deps.paths.serversRoot = root
-  current = await testRender(() => <App deps={app.deps} />, { width: 120, height: 34 })
+  app.deps.release = release
+  current = await testRender(() => <App deps={app.deps} />, { width, height: 34 })
   await tick(30)
   return { app, root, list, t: current }
 }
@@ -146,4 +147,65 @@ test("x deletes an instance only after its name is typed", async () => {
   expect(text).toContain("Deleted alpha.")
   expect(app.runner.calls.map((c) => c.cmd)).toContainEqual(["docker", "rm", "-f", "dayz-alpha"])
   expect(await stat(list[0]!.dir).then(() => true, () => false)).toBe(false)
+})
+
+const IMAGE = "ghcr.io/maikmetzger/dayz-manager:latest"
+
+/** docker image inspect answers the ids in turn (before and after the pull). */
+function imageIds(app: FakeApp, ids: string[], pullCode = 0) {
+  app.runner.answer = (cmd) => {
+    if (cmd[1] === "image" && cmd[2] === "inspect") return { code: 0, stdout: `${ids.shift() ?? ""}\n`, stderr: "" }
+    if (cmd[1] === "pull") return { code: pullCode, stdout: "", stderr: "" }
+    return undefined
+  }
+}
+
+async function waitFor(t: Setup, text: string) {
+  let shown = ""
+  for (let i = 0; i < 20 && !shown.includes(text); i++) shown = await frame(t)
+  return shown
+}
+
+test("u pulls a new manager image and restarts through the launcher", async () => {
+  const { app, t } = await sandboxApp(["alpha"], IMAGE)
+  expect(await frame(t)).toContain("update")
+  imageIds(app, ["sha256:old", "sha256:new"])
+  await press(t, "u")
+  expect(await frame(t)).toContain("Pull the newest manager")
+  await press(t, "y")
+  const text = await waitFor(t, "Restart the manager now")
+  expect(text).toContain("A new version is ready.")
+  expect(app.runner.calls.map((c) => c.cmd)).toContainEqual(["docker", "pull", IMAGE])
+  await press(t, "y")
+  expect(app.quits).toBe(1)
+  expect(app.quitCode).toBe(75)
+})
+
+test("u with an unchanged image or a failed pull does not restart", async () => {
+  const { app, t } = await sandboxApp(["alpha"], IMAGE)
+  imageIds(app, ["sha256:same", "sha256:same"])
+  await press(t, "u", "y")
+  expect(await waitFor(t, "The manager is up to date.")).toContain("The manager is up to date.")
+  await press(t, "enter")
+  imageIds(app, ["sha256:same"], 1)
+  await press(t, "u", "y")
+  expect(await waitFor(t, "The pull failed")).toContain("The pull failed")
+  expect(await frame(t)).not.toContain("Restart the manager now")
+  expect(app.quits).toBe(0)
+})
+
+test("u in a git checkout only explains how to update", async () => {
+  const { app, t } = await sandboxApp(["alpha"])
+  expect(await frame(t)).not.toContain(" update ")
+  await press(t, "u")
+  expect(await frame(t)).toContain("git pull")
+  expect(app.runner.calls.some((c) => c.cmd[1] === "pull")).toBe(false)
+})
+
+test("the key bar with update fits 80 columns", async () => {
+  const { t } = await sandboxApp(["alpha"], IMAGE, 80)
+  const bar = (await frame(t)).split("\n").filter((l) => l.includes("quit")).pop() ?? ""
+  expect(bar).toContain("update")
+  expect(bar).toContain("help")
+  expect(bar).toContain("Q  quit")
 })

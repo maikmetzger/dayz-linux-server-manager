@@ -528,7 +528,8 @@ OPTIONAL OPTIONS:
   --name <name>           Instance name (default: server1)
   --port <port>           Game port UDP (default: 2302)
   --query-port <port>     Steam query port UDP (default: 27016)
-  --host-net              Use host networking (default)
+  --host-net              Use host networking (default, bridge when
+                          DAYZ_NETWORK_DEFAULT=bridge)
   --no-host-net           Use bridge networking
   --extra-params <str>    Extra DayZ launch parameters
   --sync-on-start         Auto-sync mods on container start
@@ -589,7 +590,7 @@ parse_args() {
         CLI_NAME="${CLI_NAME:-server1}"
         CLI_PORT="${CLI_PORT:-2302}"
         CLI_QUERY_PORT="${CLI_QUERY_PORT:-27016}"
-        CLI_HOST_NET="${CLI_HOST_NET:-yes}"
+        CLI_HOST_NET="${CLI_HOST_NET:-$(default_host_net)}"
         CLI_SYNC_ON_START="${CLI_SYNC_ON_START:-0}"
         CLI_UPDATE_ON_START="${CLI_UPDATE_ON_START:-0}"
         
@@ -597,6 +598,13 @@ parse_args() {
         [[ "${CLI_PORT}" =~ ^[0-9]+$ ]] || die "Invalid --port"
         [[ "${CLI_QUERY_PORT}" =~ ^[0-9]+$ ]] || die "Invalid --query-port"
     fi
+}
+
+# Host networking unless the launcher asks for bridge mode (Docker Desktop on
+# Windows and macOS sets DAYZ_NETWORK_DEFAULT=bridge: host mode does not reach
+# the host there)
+default_host_net() {
+    if [[ "${DAYZ_NETWORK_DEFAULT:-}" == "bridge" ]]; then echo "no"; else echo "yes"; fi
 }
 
 run_cli_mode() {
@@ -736,8 +744,9 @@ tui_create_instance() {
         return
     fi
     
-    local use_host_net="yes"
-    if ! confirm "Use Host Networking? (Recommended)" "y"; then
+    local use_host_net="yes" net_default="y"
+    [[ "$(default_host_net)" == "yes" ]] || net_default="n"
+    if ! confirm "Use Host Networking? (Recommended on Linux)" "${net_default}"; then
         use_host_net="no"
     fi
     

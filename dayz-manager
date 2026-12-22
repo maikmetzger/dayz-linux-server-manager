@@ -2,15 +2,25 @@
 # =============================================================================
 # DayZ Manager - host launcher
 # =============================================================================
-# The host only needs Docker. This script builds the images from this
-# checkout when they are missing or outdated, creates the instance volume and
+# The host only needs Docker. This script creates the instance volume and
 # runs the manager container, which controls the server containers through
 # the Docker socket.
+#
+# Two modes:
+#   checkout  (a git clone)       images are built from this checkout
+#   release   (install.sh)        images come from ghcr.io; release.env next to
+#                                 this script names them, `update` pulls new ones
 # =============================================================================
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# The real folder of the script, also when started through a symlink in PATH
+SCRIPT_DIR="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+RELEASE_FILE="${SCRIPT_DIR}/release.env"
+if [[ -f "${RELEASE_FILE}" ]]; then
+    # shellcheck source=/dev/null
+    source "${RELEASE_FILE}"
+fi
 for lib in colors utils docker instance stack instance_files; do
     source "${SCRIPT_DIR}/lib/${lib}.sh"
 done
@@ -26,24 +36,26 @@ usage() {
 DayZ Manager
 
 USAGE:
-  ./dayz-manager                       Open the server manager (TUI)
-  ./dayz-manager preview               Open the new UI (work in progress: instances,
-                                       start/stop with live status, other screens
-                                       open the classic TUI)
-  ./dayz-manager install [OPTIONS]     Create an instance (see: install --help)
-  ./dayz-manager migrate               Move old ~/servers instances into the volume
-  ./dayz-manager export NAME DIR [--all]
+  dayz-manager                         Open the server manager
+  dayz-manager classic                 Open the old Bash menu (being retired)
+  dayz-manager update                  Pull new images and update this launcher
+                                       (git checkout: git pull, then build)
+  dayz-manager install [OPTIONS]       Create an instance without the UI
+                                       (see: install --help)
+  dayz-manager migrate                 Move old ~/servers instances into the volume
+  dayz-manager export NAME DIR [--all]
                                        Copy instance files to DIR (settings, profile,
                                        state, missions; --all adds the game files)
-  ./dayz-manager import NAME DIR       Copy DIR into the instance (server stopped)
-  ./dayz-manager ufw NAME              Open the instance's UDP ports in UFW
-  ./dayz-manager build                 Rebuild the manager and server images
-  ./dayz-manager shell                 Shell in the manager container
-  ./dayz-manager help                  This help
+  dayz-manager import NAME DIR         Copy DIR into the instance (server stopped)
+  dayz-manager ufw NAME                Open the instance's UDP ports in UFW
+  dayz-manager build                   Rebuild the images (release: the server image)
+  dayz-manager shell                   Shell in the manager container
+  dayz-manager help                    This help
 
 ENVIRONMENT:
   DAYZ_VOLUME        volume with all instances      (default: dayz-servers)
   DAYZ_LEGACY_ROOT   old instance folder to migrate  (default: ~/servers)
+  DAYZ_PULL_IMAGES   0 = never pull the published server image, always build
 EOF
 }
 
@@ -71,7 +83,11 @@ manager_base_args() {
         -e "PUID=${PUID}" -e "PGID=${PGID}"
         -e "DAYZ_USER=${INVOKING_USER}"
         -e "DAYZ_VOLUME=${DAYZ_VOLUME}"
-        -e "DAYZ_SERVER_IMAGE=${DAYZ_SERVER_IMAGE}")
+        -e "DAYZ_SERVER_IMAGE=${DAYZ_SERVER_IMAGE}"
+        -e "DAYZ_REMOTE_SERVER_IMAGE=${DAYZ_REMOTE_SERVER_IMAGE}"
+        -e "DAYZ_PULL_IMAGES=${DAYZ_PULL_IMAGES:-1}"
+        -e "DAYZ_RELEASE=${DAYZ_RELEASE:-0}"
+        -e "DAYZ_MANAGER_IMAGE=${DAYZ_MANAGER_IMAGE}")
 }
 
 # More docker run options for the next run_manager call (cmd_install)
@@ -98,14 +114,40 @@ run_manager_root() {
     "${DOCKER_ARR[@]}" "${args[@]}" "${DAYZ_MANAGER_IMAGE}" "$@"
 }
 
+is_release() { [[ "${DAYZ_RELEASE:-0}" == "1" ]]; }
+
+# Manager image of a release: pulled once, newer ones only with `update`
+release_manager_image() {
+    "${DOCKER_ARR[@]}" image inspect "${DAYZ_MANAGER_IMAGE}" >/dev/null 2>&1 && return 0
+    info "Pulling ${DAYZ_MANAGER_IMAGE} ..."
+    "${DOCKER_ARR[@]}" pull "${DAYZ_MANAGER_IMAGE}"
+}
+
 # Images and volume ready? FORCE=1 rebuilds the images.
 prepare() {
     local force="${1:-0}"
     require_docker
-    ensure_manager_image "${force}" || die "Could not build the manager image."
+    if is_release; then
+        release_manager_image || die "Could not pull ${DAYZ_MANAGER_IMAGE}."
+    else
+        ensure_manager_image "${force}" || die "Could not build the manager image."
+    fi
     ensure_servers_volume "${PUID}" "${PGID}" || die "Could not create volume ${DAYZ_VOLUME}."
-    ensure_server_image "${PUID}" "${PGID}" "${force}" \
+    prepare_server_image "${force}" \
         || warn "Could not build the server image; servers cannot start until it builds."
+}
+
+# A release has no build context on the host: the manager builds or pulls the
+# server image from the sources in its own image.
+prepare_server_image() {
+    local force="$1"
+    if is_release; then
+        local -a flags=()
+        [[ "${force}" == "1" ]] && flags=(--force)
+        run_manager 0 images "${flags[@]}"
+    else
+        ensure_server_image "${PUID}" "${PGID}" "${force}"
+    fi
 }
 
 # -----------------------------------------------------------------------------
@@ -144,11 +186,55 @@ offer_migration() {
 # Commands
 # -----------------------------------------------------------------------------
 
-# Usage: cmd_start [tui|preview]
+# Exit code of the UI after "Update manager" pulled a new image (RESTART_EXIT_CODE in tui/src/domain/update.ts)
+RESTART_EXIT_CODE=75
+
+# Usage: cmd_start [app|classic]
 cmd_start() {
     prepare
     offer_migration
-    run_manager 1 "${1:-tui}"
+    local code=0
+    run_manager 1 "${1:-app}" || code=$?
+    if [[ "${code}" == "${RESTART_EXIT_CODE}" ]] && is_release; then
+        step "Restarting with the new version"
+        refresh_launcher || die "Could not update the launcher in ${SCRIPT_DIR}."
+        exec bash "${SCRIPT_DIR}/dayz-manager" "${1:-start}"
+    fi
+    return "${code}"
+}
+
+# Files of the launcher inside the manager image (/app), copied next to it
+LAUNCHER_FILES=(dayz-manager lib)
+
+# Replace the launcher files with those of the manager image. Each file is
+# renamed into place: bash keeps reading the old script it is running.
+refresh_launcher() {
+    local tmp
+    tmp="$(mktemp -d "${SCRIPT_DIR}/.update.XXXXXX")"
+    if ! "${DOCKER_ARR[@]}" run --rm --entrypoint tar "${DAYZ_MANAGER_IMAGE}" -C /app -cf - "${LAUNCHER_FILES[@]}" \
+            | tar -xf - -C "${tmp}"; then
+        rm -rf "${tmp}"
+        return 1
+    fi
+    rm -rf "${SCRIPT_DIR}/lib.old"
+    mv "${SCRIPT_DIR}/lib" "${SCRIPT_DIR}/lib.old"
+    mv "${tmp}/lib" "${SCRIPT_DIR}/lib"
+    mv "${tmp}/dayz-manager" "${SCRIPT_DIR}/dayz-manager"
+    rm -rf "${SCRIPT_DIR}/lib.old" "${tmp}"
+}
+
+cmd_update() {
+    if ! is_release; then
+        info "This is a git checkout: update it with 'git pull', then run './dayz-manager build'."
+        return 0
+    fi
+    require_docker
+    step "Pulling ${DAYZ_MANAGER_IMAGE}"
+    "${DOCKER_ARR[@]}" pull "${DAYZ_MANAGER_IMAGE}" || die "Could not pull ${DAYZ_MANAGER_IMAGE}."
+    refresh_launcher || die "Could not update the launcher in ${SCRIPT_DIR}."
+    ok "Launcher updated."
+    prepare_server_image 0 || warn "Could not update the server image."
+    info "Running servers switch to the new server image on their next restart in the manager."
 }
 
 # Passwords travel as environment variables named on the command line
@@ -204,8 +290,9 @@ main() {
     local cmd="${1:-start}"
     [[ $# -gt 0 ]] && shift
     case "${cmd}" in
-        start)          cmd_start ;;
-        preview)        cmd_start preview ;;
+        start|app|preview) cmd_start app ;;
+        classic|tui)    cmd_start classic ;;
+        update)         cmd_update ;;
         install)        cmd_install "$@" ;;
         migrate)        prepare; cmd_migrate ;;
         export)         prepare; cmd_export "$@" ;;

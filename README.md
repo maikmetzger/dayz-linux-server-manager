@@ -81,52 +81,43 @@ Run multiple isolated servers on the same machine.
 ## Getting Started
 
 ### 1. Installation
-Clone the scripts and run the installer. It installs Docker if needed and then walks you through setting up your first instance.
+The host only needs Docker. The installer pulls the manager image and adds a `dayz-manager` command.
+
+**Linux** (installs Docker on Ubuntu and Debian when it is missing):
 ```bash
-git clone https://github.com/maikmetzger/dayz-linux-server-scripts.git
-cd dayz-linux-server-scripts
-./install-dayz-docker.sh
+curl -fsSL https://raw.githubusercontent.com/maikmetzger/dayz-linux-server-manager/main/install.sh | bash
+```
+
+**Windows** (Docker Desktop with Linux containers, in PowerShell):
+```powershell
+irm https://raw.githubusercontent.com/maikmetzger/dayz-linux-server-manager/main/install.ps1 | iex
 ```
 
 ### 2. Management
-Launch the manager:
+Launch the manager and press `n` for a new server:
 ```bash
-./dayz-manager
+dayz-manager
 ```
-The manager itself runs in a Docker container and controls the server containers through the Docker socket. The first start builds the images from this checkout (later starts only rebuild after a `git pull` changed something). `./server-manager.sh` still works and opens the same thing.
+The manager runs in a Docker container and controls the server containers through the Docker socket. Servers keep running when you close it. Updates: `dayz-manager update`, or `u` on the instance list.
 
 All instances live in one Docker volume (`dayz-servers`), one folder per instance. To edit files directly on the host, export them and import them back:
 ```bash
-./dayz-manager export server1 ~/server1-files    # settings, profile, state, missions (--all adds the game files)
-./dayz-manager import server1 ~/server1-files    # server must be stopped
+dayz-manager export server1 ~/server1-files    # settings, profile, state, missions (--all adds the game files)
+dayz-manager import server1 ~/server1-files    # server must be stopped
 ```
 Import keeps the instance's own `.env`, `.dayz-instance` and `docker-compose.yml` (they name the instance), so an export of one server can be imported into another.
-Other commands: `./dayz-manager help`.
+Other commands: `dayz-manager help`. The old Bash menu is still there as `dayz-manager classic` while it is being retired.
 
-**Preview of the new UI:** `./dayz-manager preview` opens the new interface (work in progress). It lists the instances and starts, stops and restarts them with a live status that updates by itself. Entries marked `classic` open the familiar screens and return to the new UI when you leave them.
+**From a git checkout** (development): `./dayz-manager` builds both images from the checkout on the first start and after every change. `git pull`, then `./dayz-manager build` to update.
 
 ### Upgrading from the folder layout
-Older versions kept each instance in a folder under `~/servers`. On the first start `./dayz-manager` finds them and offers to move them into the volume (or run `./dayz-manager migrate`). Running servers are stopped for the copy and can be started again right after. The copy needs as much free disk space as the old instances use. The old folders are not deleted: they stay as a backup with a `MIGRATED.txt` note.
+Older versions kept each instance in a folder under `~/servers`. On the first start `dayz-manager` finds them and offers to move them into the volume (or run `dayz-manager migrate`). Running servers are stopped for the copy and can be started again right after. The copy needs as much free disk space as the old instances use. The old folders are not deleted: they stay as a backup with a `MIGRATED.txt` note.
 
 ---
 
 ## Navigation & Keys
 
-- **[↑/↓]**: Move selection
-- **[←/→]**: Page up/down (in description views)
-- **[Enter]**: Confirm / Select / Toggle mod type
-- **[/]**: Search / Filter lists
-- **[L]**: Live Tail (when viewing logs)
-- **[W]**: Open Workshop Browser
-- **[I]**: Browse mod images (in Workshop details)
-- **[B]**: Open Steam Workshop page in browser / Ban player (in Player List)
-- **[M]**: Register as Modular Loot (in editor) / Message player (in Player List)
-- **[S]**: Sync All Mods (Download → Casing → Keys)
-- **[F]**: Fast Fix (Fixes casing/keys without a slow Steam update)
-- **[K]**: Kick player (in Player List)
-- **[U]**: Unban player (in Ban List)
-- **[R]**: Refresh (in Player List / Ban List)
-- **[Q]**: Quit / Back (with confirmation if sync needed)
+Every screen shows its keys at the bottom, and `?` explains them. Arrow keys move, Enter opens, Esc goes back, `q` quits. The mouse works too: hover selects, a click opens, key chips and buttons can be clicked.
 
 ---
 
@@ -137,15 +128,14 @@ Older versions kept each instance in a folder under `~/servers`. On the first st
 - **Fix [F]** is for when you just need to refresh keys or fix casing after manually moving files. It skips the Steam check and finishes almost instantly.
 
 ### Networking
-On the host, open the UDP ports of an instance with `./dayz-manager ufw <name>`:
+On Linux, servers use host networking by default; open the UDP ports of an instance with `dayz-manager ufw <name>`. On Windows they use bridge networking with published ports; open them in an administrator PowerShell with `dayz-manager firewall <name>`. The ports:
 - `2302 UDP` range (Game traffic)
 - `27016 UDP` (Steam query)
 - `RCON Port` (GamePort + 3)
 
 ## Requirements
-- Ubuntu or Debian Linux
+- Linux with Docker (the installer sets Docker up on Ubuntu and Debian), or Windows 10/11 with Docker Desktop (WSL 2, Linux containers)
 - About 30GB of space for the server and mods
-- Docker installed (the script can handle this for you)
 
 ## License
 MIT. Built to make hosting DayZ less of a chore.

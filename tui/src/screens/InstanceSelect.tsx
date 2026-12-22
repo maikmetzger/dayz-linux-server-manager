@@ -3,6 +3,7 @@
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js"
 import { errorText } from "../app/errors"
 import { InstanceAdmin } from "../domain/install"
+import { ManagerUpdate, RESTART_EXIT_CODE } from "../domain/update"
 import { LogView } from "../ui/LogView"
 import { NewInstance } from "./NewInstance"
 import { statusLabel } from "../domain/docker"
@@ -110,6 +111,29 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
     })
   }
 
+  /** Pulls the newest manager image; a new one restarts through the launcher. */
+  async function updateManager() {
+    if (!app.release) {
+      await overlay.alert("Update manager",
+        "This manager is built from a git checkout. Update it on the host with git pull, then ./dayz-manager build.")
+      return
+    }
+    const update = new ManagerUpdate(app.runner, app.release)
+    if (!(await overlay.confirm("Update manager", `Pull the newest manager (${update.image})? Servers keep running.`, "Update", true))) return
+    let changed = false
+    await runTask("Update manager", async (onLine) => {
+      const res = await update.pull(onLine)
+      changed = res.changed
+      if (!res.ok) return "The pull failed. Check the network and try again."
+      return changed ? "A new version is ready." : "The manager is up to date."
+    })
+    if (!changed) return
+    if (await overlay.confirm("Update manager",
+      "Restart the manager now to use the new version? Servers keep running; the server image is updated on the start.", "Restart", true)) {
+      app.quit(RESTART_EXIT_CODE)
+    }
+  }
+
   useKeys((key) => {
     if (creating()) return
     const current = task()
@@ -123,11 +147,12 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
       case "b": return void rebuild()
       case "x": case "delete": return void remove()
       case "i": return void openInstaller()
+      case "u": return void updateManager()
       case "r": return void store.refresh()
       case "q": case "escape": return app.quit()
       case "?": return void overlay.alert("Keys",
         "Up/Down select, Enter open an instance, n new instance, b rebuild the server image of the selected one, " +
-        "x delete it, r reload the list, q quit. i opens the classic installer (containers without an instance folder). " +
+        "x delete it, r reload the list, u update the manager, q quit. i opens the classic installer (containers without an instance folder). " +
         "The status updates by itself while the screen is open.")
     }
   })
@@ -145,7 +170,7 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
 
   return (
     <box flexDirection="column" flexGrow={1}>
-      <Header title="Server Manager" note="new UI preview" />
+      <Header title="Server Manager" />
       <Switch fallback={<>
       <box flexDirection="column" flexGrow={1} alignItems="center" paddingLeft={2} paddingRight={2}>
         <box flexGrow={1} minHeight={1} />
@@ -170,7 +195,7 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
         { key: "n", label: "new" },
         { key: "b", label: "rebuild" },
         { key: "x", label: "delete" },
-        { key: "r", label: "reload" },
+        ...(app.release ? [{ key: "u", label: "update" }] : []),
         { key: "?", label: "help" },
         { key: "q", label: "quit" },
       ]} />

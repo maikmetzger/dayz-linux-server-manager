@@ -1,7 +1,7 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`instance list snapshot 1`] = `
-" DAYZ   SERVER MANAGER                                           new UI preview 
+" DAYZ   SERVER MANAGER                                                          
                                                                                 
                                                                                 
    ■ INSTANCES                                                 1 of 2 running   
@@ -12,7 +12,7 @@ exports[`instance list snapshot 1`] = `
                                                                                 
                                                                                 
                                                                                 
-  ENTER  open   N  new   B  rebuild   X  delete   R  reload   ?  help   Q  quit 
+  ENTER  open   N  new   B  rebuild   X  delete   ?  help   Q  quit             
 "
 `;
 
