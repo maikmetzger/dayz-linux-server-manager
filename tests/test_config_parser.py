@@ -59,3 +59,54 @@ class BEServerSetTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CfgBrokenWritesTest(unittest.TestCase):
+    """Writes that used to leave a file DayZ cannot read (audit H4)."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(text)
+        return path
+
+    def read(self, path):
+        with open(path, encoding='utf-8') as f:
+            return f.read()
+
+    def test_semicolon_inside_quotes(self):
+        path = self.write('serverDZ.cfg', 'hostname = "Foo; Bar"; // name\nmaxPlayers = 60;\n')
+        cfg = config_parser.CfgParser(path)
+        self.assertEqual(cfg.get('hostname'), 'Foo; Bar')
+        cfg.set('hostname', 'New')
+        self.assertEqual(self.read(path), 'hostname = "New"; // name\nmaxPlayers = 60;\n')
+
+    def test_quote_in_value_is_refused(self):
+        path = self.write('serverDZ.cfg', 'hostname = "Old";\n')
+        with self.assertRaises(ValueError):
+            config_parser.CfgParser(path).set('hostname', 'My "Best" Server')
+        with self.assertRaises(ValueError):
+            config_parser.CfgParser(path).set('hostname', 'two\nlines')
+        self.assertEqual(self.read(path), 'hostname = "Old";\n')
+
+    def test_beserver_append_without_final_newline(self):
+        path = self.write('BEServer_x64.cfg', 'RConPassword abc')
+        config_parser.BEServerParser(path).set('RConPort', '2305')
+        self.assertEqual(self.read(path), 'RConPassword abc\nRConPort 2305\n')
+
+    def test_beserver_refuses_spaces(self):
+        path = self.write('BEServer_x64.cfg', 'RConPassword abc\n')
+        with self.assertRaises(ValueError):
+            config_parser.BEServerParser(path).set('RConPassword', 'a b')
+        self.assertEqual(self.read(path), 'RConPassword abc\n')
+
+    def test_cli_reports_refused_value(self):
+        import subprocess
+        path = self.write('serverDZ.cfg', 'hostname = "Old";\n')
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib', 'config_parser.py')
+        res = subprocess.run([sys.executable, script, 'set', 'cfg', path, 'hostname', 'a"b'], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn('double quotes', res.stdout)
