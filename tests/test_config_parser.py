@@ -103,6 +103,15 @@ class CfgBrokenWritesTest(unittest.TestCase):
             config_parser.BEServerParser(path).set('RConPassword', 'a b')
         self.assertEqual(self.read(path), 'RConPassword abc\n')
 
+    def test_missing_key_is_appended(self):
+        path = self.write('serverDZ.cfg', 'hostname = "Old";\nclass Missions { class DayZ { template = "x"; }; };')
+        cfg = config_parser.CfgParser(path)
+        cfg.set('maxPlayers', '40')
+        cfg.set('motd', 'Hi there')
+        self.assertEqual(self.read(path), 'hostname = "Old";\nclass Missions { class DayZ { template = "x"; }; };\n'
+                                          'maxPlayers = 40;\nmotd = "Hi there";\n')
+        self.assertEqual(config_parser.CfgParser(path).get('maxPlayers'), '40')
+
     def test_cli_reports_refused_value(self):
         import subprocess
         path = self.write('serverDZ.cfg', 'hostname = "Old";\n')

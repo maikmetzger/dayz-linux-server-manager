@@ -276,7 +276,11 @@ Learned on the way:
    runs `lib/be_rcon.py` in the server container with the passwords in the environment. Player list:
    `screens/PlayersPane.tsx` in `screens/AdminTools.tsx` (refreshes every 15 s), logic in `domain/players.ts`
 4. [ ] Workshop browser
-5. [ ] Server settings (with diff before save)
+5. [x] Server settings and RCON settings: `screens/Settings.tsx` over `domain/settings.ts`
+   (field tables in `domain/settingsFields.ts`, kept in step with `lib/config.sh` by
+   `test/settings-parity.test.ts`). Each value is checked against its rule and written on its own
+   (as the Bash editor), so there is no batch to diff; the first write keeps `<file>.bak`. The files
+   are edited in the volume, the server does not have to run.
 6. [ ] Loot economy, mod configs, admin tools, wipe. Done: wipe (`screens/Wipe.tsx`, `domain/wipe.ts`),
    admin tools (`screens/AdminTools.tsx`: players, ban list, passwords; `domain/players.ts`, `domain/admins.ts`)
 7. [ ] Instance install wizard

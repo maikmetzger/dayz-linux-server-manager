@@ -129,7 +129,13 @@ class CfgParser:
                 self.lines[i] = f"{indent}{key} = {formatted_value};{comment}\n"
                 self.save()
                 return True
-        return False
+        # Not in the file yet (an editor lists every known key): add it at the
+        # end; top level settings may follow the Missions class in DayZ.
+        if self.lines and not self.lines[-1].endswith('\n'):
+            self.lines[-1] += '\n'
+        self.lines.append(f"{key} = {self._format_value(value, '')};\n")
+        self.save()
+        return True
 
 
 # =============================================================================
