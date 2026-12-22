@@ -75,7 +75,7 @@ export function ServerControl(props: { instance: Instance; onBack: () => void; p
     const sure = await overlay.confirm("Shutdown server",
       "This will disconnect all players and stop the DayZ process. The container will remain running.", "Shutdown")
     if (!sure) return
-    if (await overlay.confirm("Warn players", "Warn players before shutdown?", "Warn")) {
+    if (await overlay.confirm("Warn players", "Warn players before shutdown?", "Warn", true)) {
       const warned = await run("warning players", "say", ["--message", WARN_MESSAGE])
       if (!warned) return
       overlay.toast("Notice", "Warning sent to players")

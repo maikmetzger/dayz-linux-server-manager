@@ -1,4 +1,4 @@
-// Yes/No question. Default answer is No; Esc always answers No. The buttons
+// Yes/No question. Default answer is No unless defaultYes; Esc always answers No. The buttons
 // are blocks with half row edges; the mouse points and clicks them.
 import { createSignal } from "solid-js"
 import { Edge } from "./Edge"
@@ -31,7 +31,7 @@ export function Confirm(props: ConfirmProps) {
     const color = () => (active() ? theme.accent : theme.element)
     const width = label.length + BUTTON_PADDING * 2
     return (
-      <box flexDirection="column" width={width} onMouseOver={() => setYes(value)} onMouseDown={() => props.onAnswer(value)}>
+      <box flexDirection="column" width={width} onMouseMove={() => setYes(value)} onMouseDown={() => props.onAnswer(value)}>
         <Edge side="top" color={color()} width={width} />
         <box paddingLeft={BUTTON_PADDING} backgroundColor={color()} height={1}>
           <text fg={active() ? theme.selectedFg : theme.dim}>{active() ? <strong>{label.toUpperCase()}</strong> : label.toUpperCase()}</text>

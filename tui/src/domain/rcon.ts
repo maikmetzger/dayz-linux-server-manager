@@ -12,6 +12,8 @@ const RCON_PORT_OFFSET = 3 // BattlEye listens on game port + 3 unless RConPort 
 const DEFAULT_GAME_PORT = 2302
 const SCRIPT_IN_CONTAINER = "/tmp/rcon_client.py" // DAYZ_CONTAINER_RCON_SCRIPT
 const HOST = "127.0.0.1" // RCON runs inside the server container
+const SCRIPT_MISSING = /can't open file|No such file or directory/
+const PYTHON_MISSING = /"python3": executable file not found|python3: not found/
 
 export type RconCredentials = { port: number; password: string; adminPassword: string }
 
@@ -103,13 +105,24 @@ export class Rcon implements RconClient {
 
   private async exec(request: Parameters<typeof rconArgs>[1]): Promise<RunResult> {
     const creds = await readCredentials(this.inst)
-    await this.ensureScript()
-    const withAdmin = !!creds.adminPassword
-    return this.runner.run(
-      [this.dockerBin, "exec", "-e", "RCON_PASSWORD", "-e", "ADMIN_PASSWORD", this.inst.container,
-        "python3", SCRIPT_IN_CONTAINER, ...rconArgs(creds.port, request, withAdmin)],
-      { env: { RCON_PASSWORD: creds.password, ADMIN_PASSWORD: creds.adminPassword } },
-    )
+    const run = async () => {
+      await this.ensureScript()
+      return this.runner.run(
+        [this.dockerBin, "exec", "-e", "RCON_PASSWORD", "-e", "ADMIN_PASSWORD", this.inst.container,
+          "python3", SCRIPT_IN_CONTAINER, ...rconArgs(creds.port, request, !!creds.adminPassword)],
+        { env: { RCON_PASSWORD: creds.password, ADMIN_PASSWORD: creds.adminPassword } },
+      )
+    }
+    let res = await run()
+    // a restarted container has an empty /tmp: copy the client again and retry once
+    if (res.code !== 0 && SCRIPT_MISSING.test(res.stderr)) {
+      this.copied = false
+      res = await run()
+    }
+    if (res.code !== 0 && PYTHON_MISSING.test(res.stderr)) {
+      throw new RconError("python3 not found inside the container. Rebuild the server image.")
+    }
+    return res
   }
 
   /** A predefined action with JSON output; throws RconError when RCON is not reachable. */

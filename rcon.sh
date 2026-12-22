@@ -11,7 +11,7 @@ IFS=$'\n\t'
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # Load Libraries
-for lib in colors tui menu dialogs utils docker instance stack; do
+for lib in colors tui menu dialogs utils docker instance stack rcon_lib; do
     source "${SCRIPT_DIR}/lib/${lib}.sh"
 done
 
@@ -85,15 +85,19 @@ run_rcon() {
         die "python3 not found inside container. Please rebuild container to include python3."
     fi
     
+    # The password goes through the environment only ("-e NAME" copies it), never
+    # onto the docker command line where ps would show it; sudo keeps it.
+    local -a dcmd; mapfile -t dcmd < <(_rcon_docker_cmd)
+
     # Prepare executing command
     while true; do
         set +e
         if [[ -n "${cmd}" ]]; then
-            $DOCKER exec -e "RCON_PASSWORD=${pass}" "${container_name}" python3 /tmp/rcon_client.py --host "${host}" --port "${port}" --command "${cmd}"
+            RCON_PASSWORD="${pass}" "${dcmd[@]}" exec -e RCON_PASSWORD "${container_name}" python3 /tmp/rcon_client.py --host "${host}" --port "${port}" --command "${cmd}"
             local ret=$?
         else
             # Interactive mode needs -it
-            $DOCKER exec -it -e "RCON_PASSWORD=${pass}" "${container_name}" python3 /tmp/rcon_client.py --host "${host}" --port "${port}"
+            RCON_PASSWORD="${pass}" "${dcmd[@]}" exec -it -e RCON_PASSWORD "${container_name}" python3 /tmp/rcon_client.py --host "${host}" --port "${port}"
             local ret=$?
         fi
         set -e

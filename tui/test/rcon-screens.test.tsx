@@ -80,6 +80,18 @@ test("server control warns players before the shutdown", async () => {
   expect(app.rcon.calls).toEqual([{ action: "shutdown", args: [] }])
 })
 
+test("the player warning is preselected, like in the Bash screen", async () => {
+  const app = setup()
+  const t = await open(app, "Server control")
+  await click(t, "Shutdown server")
+  await t.mockInput.pressKey("y")
+  await tick(20)
+  expect(await frame(t)).toContain("Warn players before shutdown?")
+  await t.mockInput.pressEnter() // default answer: warn
+  await tick(30)
+  expect(app.rcon.calls[0]).toEqual({ action: "say", args: ["--message", "[ADMIN] Server shutting down in 30 seconds!"] })
+})
+
 test("server control needs a running server and shows RCON errors", async () => {
   const app = setup(STOPPED)
   const t = await open(app, "Server control")
@@ -98,8 +110,10 @@ test("server control needs a running server and shows RCON errors", async () => 
 test("wipe toggles parts, refuses while running and wipes when stopped", async () => {
   const app = setup()
   const t = await open(app, "Wipe server data")
-  expect(await frame(t)).toContain("storage_1")
-  await t.mockInput.pressKey("HOME") // the mouse still rests where the main menu was clicked
+  const opened = await frame(t)
+  expect(opened).toContain("storage_1")
+  // the pointer still rests where the main menu entry was clicked: the first entry stays selected
+  expect(opened).toContain("› [ ] Wipe players")
   await t.mockInput.pressKey(" ") // players
   await t.mockInput.pressArrow("down")
   await t.mockInput.pressArrow("down")

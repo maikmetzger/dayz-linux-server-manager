@@ -41,7 +41,9 @@ export function createMenuState(items: () => MenuItem[], onSelect: (item: MenuIt
     return false
   }
 
-  /** Mouse: hovering moves the selection, a click runs the entry. */
+  /** Mouse: moving over an entry selects it, a click runs the entry. Rows listen to move, not over:
+   *  OpenTUI sends over to whatever appears under a resting pointer, so a new screen would
+   *  select the row under the click that opened it. */
   function hover(index: number) {
     const item = items()[index]
     if (item && !item.separator && !item.disabled) setSelected(index)
@@ -76,7 +78,7 @@ export function Menu(props: { state: MenuState }) {
             <Show when={!item.separator} fallback={<box height={1} />}>
               <box id={rowId(item)} flexDirection="row" height={1} paddingRight={1}
                 backgroundColor={isSelected() ? theme.selectedBg : undefined}
-                onMouseOver={() => props.state.hover(index())} onMouseDown={() => props.state.click(index())}>
+                onMouseMove={() => props.state.hover(index())} onMouseDown={() => props.state.click(index())}>
                 <text fg={theme.accent} width={2} flexShrink={0}><strong>{isSelected() ? MARKER : " "}</strong></text>
                 <text fg={labelColor()} wrapMode="none" truncate flexShrink={1}>
                   {isSelected() ? <strong>{item.label}</strong> : item.label}

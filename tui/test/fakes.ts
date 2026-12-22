@@ -29,8 +29,13 @@ export class FakeRunner implements ProcessRunner {
   private statsListeners: ((line: string) => void)[] = []
   private endStream: (() => void)[] = []
 
+  /** Answers any command first when set; undefined falls through to the defaults below. */
+  answer?: (cmd: string[], opts?: RunOptions) => RunResult | undefined
+
   async run(cmd: string[], opts?: RunOptions): Promise<RunResult> {
     this.calls.push({ cmd, opts })
+    const custom = this.answer?.(cmd, opts)
+    if (custom) return custom
     if (cmd[1] === "ps") return { code: 0, stdout: this.psText, stderr: "" }
     if (cmd[0] === "python3") {
       const script = cmd[1]?.split("/").at(-1) ?? ""

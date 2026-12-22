@@ -50,3 +50,29 @@ test("raw commands skip the admin login", () => {
   expect(rconArgs(2305, { command: "players" }, true)).toEqual(
     ["--host", "127.0.0.1", "--port", "2305", "--command", "players", "--password-env", "RCON_PASSWORD"])
 })
+
+test("copies the client again when the container lost it", async () => {
+  await writeFile(join(dir, "data", "config", "BEServer_x64.cfg"), "RConPassword Xk7rconpw\n")
+  const runner = new FakeRunner()
+  let execs = 0
+  runner.answer = (cmd) => {
+    if (cmd[1] !== "exec") return { code: 0, stdout: "", stderr: "" }
+    execs++
+    return execs === 1
+      ? { code: 2, stdout: "", stderr: "python3: can't open file '/tmp/rcon_client.py': [Errno 2] No such file or directory" }
+      : { code: 0, stdout: "Locked\n", stderr: "" }
+  }
+  const rcon = new Rcon(runner, new Docker(runner), "/app/lib", instance("alpha", { dir }))
+  expect(await rcon.command("#lock")).toBe("Locked")
+  expect(runner.calls.filter((c) => c.cmd[1] === "cp")).toHaveLength(2)
+})
+
+test("a container without python3 gets a clear message", async () => {
+  await writeFile(join(dir, "data", "config", "BEServer_x64.cfg"), "RConPassword Xk7rconpw\n")
+  const runner = new FakeRunner()
+  runner.answer = (cmd) => cmd[1] === "exec"
+    ? { code: 126, stdout: "", stderr: 'OCI runtime exec failed: exec: "python3": executable file not found in $PATH' }
+    : { code: 0, stdout: "", stderr: "" }
+  const rcon = new Rcon(runner, new Docker(runner), "/app/lib", instance("alpha", { dir }))
+  await expect(rcon.command("players")).rejects.toThrow("python3 not found")
+})

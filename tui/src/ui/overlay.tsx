@@ -18,7 +18,7 @@ type Toast = { id: number; title: string; message: string; kind: DialogKind }
 
 type Request =
   | { type: "alert"; title: string; message: string; kind: DialogKind; done: () => void }
-  | { type: "confirm"; title: string; message: string; yesLabel?: string; done: (yes: boolean) => void }
+  | { type: "confirm"; title: string; message: string; yesLabel?: string; defaultYes?: boolean; done: (yes: boolean) => void }
   | { type: "prompt"; title: string; message: string; options: PromptOptions; done: (value: string | null) => void }
   | { type: "choose"; title: string; message: string; options: string[]; done: (index: number | null) => void }
 
@@ -26,7 +26,8 @@ export type PromptOptions = { initial?: string; placeholder?: string; validate?:
 
 export type OverlayApi = {
   alert(title: string, message: string, kind?: DialogKind): Promise<void>
-  confirm(title: string, message: string, yesLabel?: string): Promise<boolean>
+  /** Yes/No; No is preselected unless defaultYes (Esc always answers No). */
+  confirm(title: string, message: string, yesLabel?: string, defaultYes?: boolean): Promise<boolean>
   /** Text input; null when cancelled. */
   prompt(title: string, message: string, options?: PromptOptions): Promise<string | null>
   /** One of a few options; the index, null when cancelled. */
@@ -51,8 +52,8 @@ export function OverlayProvider(props: { children: JSX.Element }) {
   const api: OverlayApi = {
     alert: (title, message, kind = "info") =>
       new Promise((resolve) => push({ type: "alert", title, message, kind, done: resolve })),
-    confirm: (title, message, yesLabel) =>
-      new Promise((resolve) => push({ type: "confirm", title, message, yesLabel, done: resolve })),
+    confirm: (title, message, yesLabel, defaultYes) =>
+      new Promise((resolve) => push({ type: "confirm", title, message, yesLabel, defaultYes, done: resolve })),
     prompt: (title, message, options = {}) =>
       new Promise((resolve) => push({ type: "prompt", title, message, options, done: resolve })),
     choose: (title, message, options) =>
@@ -92,7 +93,7 @@ export function OverlayProvider(props: { children: JSX.Element }) {
         </Match>
         <Match when={top()?.type === "confirm" && (top() as Extract<Request, { type: "confirm" }>)} keyed>
           {(request) => (
-            <Confirm title={request.title} message={request.message} yesLabel={request.yesLabel}
+            <Confirm title={request.title} message={request.message} yesLabel={request.yesLabel} defaultYes={request.defaultYes}
               onAnswer={(yes) => { finish(); request.done(yes) }} />
           )}
         </Match>
