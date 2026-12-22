@@ -168,7 +168,7 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
       <KeyBar keys={[
         { key: "enter", label: "open" },
         { key: "n", label: "new" },
-        { key: "b", label: "rebuild image" },
+        { key: "b", label: "rebuild" },
         { key: "x", label: "delete" },
         { key: "r", label: "reload" },
         { key: "?", label: "help" },
