@@ -28,34 +28,38 @@ class InstallSecretsTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def test_default_passwords_are_random_and_shown_once(self):
+    def read(self, name, *path):
+        with open(os.path.join(self.tmp, name, *path)) as f:
+            return f.read()
+
+    def test_a_missing_rcon_password_is_random_and_shown_once(self):
         inst = os.path.join(self.tmp, 'server1')
-        res = run(f'create_instance "{inst}" server1 yes 2302 27016 user pw "" 0 0 ""; show_generated_secrets',
+        res = run(f'CLI_ADMIN_PASS=Adm1nGiven; create_instance "{inst}" server1 yes 2302 27016 user pw "" 0 0; show_generated_secrets',
                   DAYZ_SERVERS_ROOT=self.tmp)
         self.assertEqual(res.returncode, 0, res.stderr)
-        with open(os.path.join(inst, 'data', 'config', 'BEServer_x64.cfg')) as f:
-            rcon = re.search(r'^RConPassword (\S+)$', f.read(), re.M).group(1)
-        with open(os.path.join(inst, 'data', 'config', 'serverDZ.cfg')) as f:
-            admin = re.search(r'passwordAdmin = "([^"]*)"', f.read()).group(1)
-        for secret in (rcon, admin):
-            self.assertRegex(secret, r'^[A-Za-z0-9]{20}$')
-        self.assertNotEqual(rcon, admin)
-        self.assertIn(f'RCON:                {rcon}', res.stdout)
-        self.assertIn(f'DayZ admin (#login): {admin}', res.stdout)
+        rcon = re.search(r'^RConPassword (\S+)$', self.read('server1', 'data', 'config', 'BEServer_x64.cfg'), re.M).group(1)
+        self.assertRegex(rcon, r'^[A-Za-z0-9]{20}$')
+        self.assertIn(rcon, res.stdout)
+        self.assertIn('passwordAdmin = "Adm1nGiven"', self.read('server1', 'data', 'config', 'serverDZ.cfg'))
+        self.assertNotIn('Adm1nGiven', res.stdout)
 
     def test_given_passwords_are_kept_and_not_printed(self):
         inst = os.path.join(self.tmp, 'server2')
-        res = run(f'CLI_ADMIN_PASS=Adm1nGiven; create_instance "{inst}" server2 yes 2402 27116 user pw "" 0 0 RconGiven9; '
+        res = run(f'CLI_ADMIN_PASS=Adm1nGiven; CLI_RCON_PASS=RconGiven9; create_instance "{inst}" server2 yes 2402 27116 user pw "" 0 0; '
                   'show_generated_secrets', DAYZ_SERVERS_ROOT=self.tmp)
         self.assertEqual(res.returncode, 0, res.stderr)
-        with open(os.path.join(inst, 'data', 'config', 'BEServer_x64.cfg')) as f:
-            self.assertIn('RConPassword RconGiven9\n', f.read())
-        self.assertNotIn('Generated passwords', res.stdout)
+        self.assertIn('RConPassword RconGiven9\n', self.read('server2', 'data', 'config', 'BEServer_x64.cfg'))
+        self.assertNotIn('RconGiven9', res.stdout)
+
+    def test_the_admin_password_is_required(self):
+        res = run('parse_args --steam-user u --name s1', DAYZ_STEAM_PASS='sp')
+        self.assertEqual(res.returncode, 1)
+        self.assertIn('--admin-pass', res.stderr)
 
     def test_passwords_from_the_environment(self):
         res = run('parse_args --steam-user u --name s1; echo "$CLI_STEAM_PASS|$CLI_ADMIN_PASS|$CLI_RCON_PASS|$CLI_MODE"',
                   DAYZ_STEAM_PASS='sp', DAYZ_ADMIN_PASS='ap', DAYZ_RCON_PASS='rp')
-        self.assertIn('\nsp|ap|rp|1\n', '\n' + res.stdout)  # an exit trap adds terminal codes after it
+        self.assertIn('\nsp|ap|rp|1\n', '\n' + res.stdout)
         warn = run('parse_args --steam-user u --steam-pass x --admin-pass y')
         self.assertIn('--steam-pass puts the password on the command line', warn.stderr)
 

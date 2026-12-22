@@ -1,5 +1,4 @@
-// Steam Workshop details of one mod. Port of _view_mod_details (lib/workshop.sh):
-// metadata on the left, the description on the right (paged), Enter adds the
+// Steam Workshop details of one mod. Metadata on the left, the description on the right (paged), Enter adds the
 // mod when the caller offers that. Used by the Workshop browser and the Mod
 // Manager (add by ID, details of a listed mod).
 import { createMemo, createResource, createSignal, For, Show } from "solid-js"

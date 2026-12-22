@@ -85,6 +85,11 @@ test("n opens the form with free defaults; c runs the installer with the passwor
   text = await frame(t)
   expect(text).toContain("ready")
   expect(text).not.toContain("hunter22")
+  // RCON is for the manager only until it is opened here
+  expect(rowOf(text, "RCON access")).toContain("manager only")
+  await press(t, "down", "down", "down", "enter")
+  expect(rowOf(await frame(t), "RCON access")).toContain("external tools")
+  await press(t, "enter")
   await press(t, "v")
   expect(rowOf(await frame(t), "Steam password")).toContain("hunter22")
   await press(t, "c")

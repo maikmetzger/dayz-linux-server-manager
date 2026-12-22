@@ -20,7 +20,7 @@ export type StatusLabel = "RUNNING" | "STARTING" | "UNHEALTHY" | "RESTARTING" | 
 
 export type ComposeAction = "start" | "stop" | "restart"
 
-// Same rule as list_dayz_containers in lib/docker.sh
+// Container name: dayz- plus an instance name (is_valid_instance_name in lib/stack.sh)
 const DAYZ_CONTAINER = /^dayz-[A-Za-z0-9][A-Za-z0-9-]{0,31}$/
 const PS_FORMAT = "{{.Names}}\t{{.State}}\t{{.Status}}"
 const KNOWN_STATES: ContainerState[] = ["running", "restarting", "paused", "exited", "created", "dead", "removing"]
@@ -70,7 +70,7 @@ export function isRunning(status: ContainerStatus): boolean {
   return status.state === "running" || status.state === "restarting"
 }
 
-/** The compose commands behind each action, run one after another (same as the Bash menu). */
+/** The compose commands behind each action, run one after another. */
 export function composeSteps(action: ComposeAction): string[][] {
   switch (action) {
     case "start": return [["up", "-d"]]
@@ -113,7 +113,7 @@ export class Docker {
     })
   }
 
-  /** Updates the game files inside the running server (same as _update_server). */
+  /** Updates the game files inside the running server. */
   updateServer(container: string, onLine: (line: string) => void): Promise<RunResult> {
     return this.exec(container, ["/dayz/run.sh", "update-server"], onLine)
   }

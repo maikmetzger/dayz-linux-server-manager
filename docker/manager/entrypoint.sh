@@ -4,13 +4,12 @@
 # =============================================================================
 # Started by the host launcher (dayz-manager). Commands:
 #   app                    the server manager (OpenTUI app in tui/)     user
-#   classic                old Bash TUI (server-manager.sh)             user
 #   images [--force]       pull or build the server image (release)     user
 #   install [ARGS]         instance installer (install-dayz-docker.sh) user
 #   migrate                move old ~/servers instances into the volume  root
 #   export NAME [--all]    copy instance files to /transfer             root
 #   import NAME            copy /transfer into an instance              root
-#   ports NAME             print "GAME_PORT QUERY_PORT" of an instance  any
+#   ports NAME             print the UDP ports to open in a firewall     any
 #   shell                  interactive shell (debugging)                any
 # =============================================================================
 
@@ -46,19 +45,18 @@ build_server_image() {
     ensure_server_image "${PUID:?}" "${PGID:?}" "${force}"
 }
 
-# Print "GAME_PORT QUERY_PORT" from an instance marker
+# Print the UDP ports a firewall must let through, "2302-2304 27016"
 print_ports() {
-    local name="$1"
+    local name="$1" inst_dir
     is_valid_instance_name "${name}" || die "Invalid instance name: ${name}"
-    local marker
-    marker="$(servers_root)/${name}/.dayz-instance"
-    [[ -f "${marker}" ]] || die "No instance '${name}' in $(servers_root)"
-    echo "$(marker_get "${marker}" DZ_PORT) $(marker_get "${marker}" DZ_QUERY_PORT)"
+    inst_dir="$(servers_root)/${name}"
+    [[ -f "${inst_dir}/.dayz-instance" ]] || die "No instance '${name}' in $(servers_root)"
+    instance_firewall_ports "${inst_dir}" || die "No ports in the marker of '${name}'."
 }
 
 # Commands that run as the owner of the instance files, never as root
 is_owner_command() {
-    case "$1" in app|preview|classic|tui|install|images|shell) return 0 ;; *) return 1 ;; esac
+    case "$1" in app|preview|install|images|shell) return 0 ;; *) return 1 ;; esac
 }
 
 main() {
@@ -70,7 +68,6 @@ main() {
     [[ $# -gt 0 ]] && shift
     case "${cmd}" in
         app|preview)  seed_manager_data; upgrade_instance_files; cd "${SCRIPT_DIR}/tui" && exec bun src/main.tsx ;;
-        classic|tui)  seed_manager_data; upgrade_instance_files; exec bash "${SCRIPT_DIR}/server-manager.sh" ;;
         images)  build_server_image "$@" ;;
         install) seed_manager_data; exec bash "${SCRIPT_DIR}/install-dayz-docker.sh" "$@" ;;
         migrate) source "${SCRIPT_DIR}/lib/migrate.sh"; migrate_all "/legacy" ;;

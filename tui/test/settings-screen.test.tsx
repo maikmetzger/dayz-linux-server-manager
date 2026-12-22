@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { App } from "../src/app/App"
 import { bunRunner } from "../src/domain/process"
 import { fakeApp, instance, tick, type FakeApp, settledFrame, waitFrame } from "./fakes"
@@ -25,14 +25,20 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-/** The real lib/config_parser.py answers; everything else stays fake. */
-function setup(): FakeApp {
-  const app = fakeApp([instance("alpha", { dir })])
+const ROOT = join(import.meta.dir, "..", "..")
+
+/** The real lib/config_parser.py and install-dayz-docker.sh answer; everything else stays fake. */
+function setup(hostNetwork = true): FakeApp {
+  const app = fakeApp([instance("alpha", { dir, hostNetwork })])
   const run = app.runner.run.bind(app.runner)
-  app.runner.run = async (cmd, opts) =>
-    cmd[1]?.endsWith("config_parser.py")
-      ? bunRunner.run([cmd[0]!, join(import.meta.dir, "..", "..", "lib", "config_parser.py"), ...cmd.slice(2)], opts)
-      : run(cmd, opts)
+  app.runner.run = async (cmd, opts) => {
+    if (cmd[1]?.endsWith("config_parser.py")) return bunRunner.run([cmd[0]!, join(ROOT, "lib", "config_parser.py"), ...cmd.slice(2)], opts)
+    if (cmd[1]?.endsWith("install-dayz-docker.sh")) {
+      return bunRunner.run([cmd[0]!, join(ROOT, "install-dayz-docker.sh"), ...cmd.slice(2)],
+        { ...opts, env: { ...opts?.env, DAYZ_MANAGER: "1", DAYZ_SERVERS_ROOT: dirname(dir) } })
+    }
+    return run(cmd, opts)
+  }
   return app
 }
 
@@ -95,6 +101,8 @@ test("rcon settings: one table, password typed hidden", async () => {
   expect(text).toContain("RConPort")
   expect(text).toContain("2305")
   expect(text).not.toContain("secret")
+  await t.mockInput.pressArrow("down") // below the access row
+  await tick(20)
   await t.mockInput.pressEnter() // RConPassword
   await frame(t, "EDIT RCONPASSWORD")
   await t.mockInput.typeText("n3wpass")
@@ -106,6 +114,51 @@ test("rcon settings: one table, password typed hidden", async () => {
   expect(await readFile(be(), "utf8")).toBe("RConPassword n3wpass\nRConPort 2305\nRestrictRCon 1\n")
   await t.mockInput.pressEscape()
   expect(await frame(t, "Server settings")).toContain("Server settings") // back in the main menu
+})
+
+test("rcon access: opened and closed again, the published port follows in bridge mode", async () => {
+  const compose = join(dir, "docker-compose.yml")
+  await writeFile(join(dir, ".dayz-instance"), "INSTANCE_NAME=alpha\nDZ_PORT=2302\nDZ_QUERY_PORT=27016\n")
+  await writeFile(compose, 'services:\n  dayz:\n    ports:\n      - "2302:2302/udp"\n')
+  await writeFile(be(), "RConPassword secret\nRConPort 2305\nRConIP 127.0.0.1\n")
+  const t = await open(setup(false), "RCON settings")
+  expect(await frame(t, "manager only")).toMatch(/Access\s+manager only/)
+  await t.mockInput.pressEnter()
+  await frame(t, "OPEN RCON FOR EXTERNAL TOOLS")
+  await t.mockInput.pressKey("y")
+  await waitFrame(t, (f) => /Access\s+external tools/.test(f))
+  expect(await readFile(be(), "utf8")).toBe("RConPassword secret\nRConPort 2305\n")
+  expect(await readFile(compose, "utf8")).toContain('"2305:2305/udp"')
+  // a new port is published too
+  await t.mockInput.pressArrow("down")
+  await t.mockInput.pressArrow("down")
+  await tick(20)
+  await t.mockInput.pressEnter()
+  await frame(t, "EDIT RCONPORT")
+  for (let i = 0; i < 4; i++) await t.mockInput.pressBackspace()
+  await t.mockInput.typeText("2400")
+  await t.mockInput.pressEnter()
+  await waitFrame(t, (f) => /RConPort\s+2400/.test(f))
+  expect(await readFile(compose, "utf8")).toContain('"2400:2400/udp"')
+  await t.mockInput.pressArrow("up")
+  await t.mockInput.pressArrow("up")
+  await tick(20)
+  await t.mockInput.pressEnter()
+  await frame(t, "CLOSE RCON")
+  await t.mockInput.pressKey("y")
+  await waitFrame(t, (f) => /Access\s+manager only/.test(f))
+  expect(await readFile(be(), "utf8")).toBe("RConPassword secret\nRConPort 2400\nRConIP 127.0.0.1\n")
+  expect(await readFile(compose, "utf8")).not.toContain("2400")
+})
+
+test("rcon access: a failure is shown and changes nothing", async () => {
+  const t = await open(setup(), "RCON settings") // no instance marker: the script refuses
+  await frame(t, "external tools")
+  await t.mockInput.pressEnter()
+  await frame(t, "CLOSE RCON")
+  await t.mockInput.pressKey("y")
+  expect(await frame(t, "COULD NOT SWITCH RCON ACCESS")).toContain("No instance")
+  expect(await readFile(be(), "utf8")).not.toContain("RConIP")
 })
 
 test("a missing file says which one", async () => {

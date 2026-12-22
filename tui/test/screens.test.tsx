@@ -99,7 +99,7 @@ test("failed compose opens an error dialog with the output", async () => {
   expect(text).toContain("port is already allocated")
 })
 
-test("every main menu entry has a native screen: none opens the Bash TUI", async () => {
+test("Steam Workshop opens from the main menu", async () => {
   const app = twoInstances()
   const t = await start(app)
   await t.mockInput.pressEnter()
@@ -107,17 +107,12 @@ test("every main menu entry has a native screen: none opens the Bash TUI", async
   for (let i = 0; i < 4; i++) await t.mockInput.pressArrow("down")
   await t.mockInput.pressEnter()
   await tick(20)
-  expect(app.legacy).toEqual([])
   expect(await frame(t)).toContain("STEAM WORKSHOP")
-  expect(await frame(t)).not.toContain("classic")
 })
 
-test("i opens the installer, Esc goes back, q quits", async () => {
+test("Esc goes back to the list, q quits", async () => {
   const app = twoInstances()
   const t = await start(app)
-  await t.mockInput.pressKey("i")
-  await tick(20)
-  expect(app.legacy).toEqual([{ action: "install", instance: undefined }])
   await t.mockInput.pressEnter()
   expect(await frame(t)).toContain("Start server")
   await t.mockInput.pressEscape()

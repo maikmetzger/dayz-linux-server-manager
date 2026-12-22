@@ -1,5 +1,4 @@
-// Admin tools of one instance. Port of admin_tools_menu (lib/admin_config.sh):
-// its three entries (players, ban list, passwords) became tabs.
+// Admin tools of one instance: players, ban list and passwords as tabs.
 import { createSignal, Match, Switch } from "solid-js"
 import { statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"

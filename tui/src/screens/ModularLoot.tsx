@@ -1,5 +1,5 @@
 // Modular Loot: every CE file the enabled mods ship, with its link/merge
-// state. Port of modular_loot_dashboard (lib/mod_config.sh): l links or
+// state. l links or
 // unlinks (merges or unmerges), i ignores, Enter edits, b browses the mod
 // folder, r rolls the linked copy back, d deletes it. The work is in
 // domain/ce.ts; the scan is lib/ce_scanner.py.
@@ -100,7 +100,7 @@ export function ModularLoot(props: { instance: Instance; onBack: () => void }) {
     }
     if (merge) await ce.merge(file)
     else {
-      // a copy left by an earlier unlink may hold edits: keep it unless asked (register_modular_loot)
+      // a copy left by an earlier unlink may hold edits: keep it unless asked
       let keepCopy = false
       if (await Bun.file(await ce.linkTarget(file)).exists()) {
         const pick = await overlay.choose("Copy exists", `CustomCE has a copy of ${file.filename} already, maybe with your edits.`,

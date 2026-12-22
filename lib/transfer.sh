@@ -7,7 +7,7 @@
 # (for example to edit configs with an editor or SFTP on the host).
 #   export NAME [--all]   instance files -> /transfer (owned by PUID:PGID)
 #   import NAME           /transfer -> instance (server must be stopped)
-# Requires: lib/utils.sh, lib/docker.sh, lib/stack.sh
+# Requires: lib/utils.sh, lib/docker.sh, lib/stack.sh, lib/instance_files.sh
 # =============================================================================
 
 # Prevent double-sourcing
@@ -71,8 +71,9 @@ transfer_import() {
     detect_docker || die "Docker is not reachable from the manager container."
     [[ "$(get_container_status "dayz-${name}")" != "RUNNING" ]] \
         || die "Stop '${name}' first; the server overwrites its files while running."
-    local owner rel
+    local owner rel external=no
     owner="$(stat -c '%u:%g' "${dst}")"
+    ! is_rcon_external "${dst}" || external=yes
     local -a excludes=()
     for rel in "${TRANSFER_IDENTITY_FILES[@]}"; do
         excludes+=(--exclude="./${rel}")
@@ -84,5 +85,9 @@ transfer_import() {
     (cd "${TRANSFER_DIR}" && find . -mindepth 1 \
         \( -path ./.env -o -path ./.dayz-instance -o -path ./docker-compose.yml \) -prune -o -print0) \
         | (cd "${dst}" && xargs -0 -r chown -h "${owner}")
+    # Who can reach RCON belongs to the instance (its compose file publishes the port)
+    [[ ! -f "$(be_config_path "${dst}")" ]] \
+        || set_rcon_access "${dst}" "${external}" "$(marker_get "${dst}/.dayz-instance" DZ_PORT)" \
+        || warn "Could not keep the RCON access of '${name}'; check RCON settings in the manager."
     ok "Imported into '${name}'."
 }

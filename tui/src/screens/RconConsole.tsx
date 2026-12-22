@@ -1,4 +1,4 @@
-// BattlEye RCON console. Port of rcon.sh: type a command, the server's answer
+// BattlEye RCON console. Type a command, the server's answer
 // shows below it. Up/Down walk through earlier commands; a click on a known
 // command puts it into the input.
 import { createSignal, For, onCleanup, onMount } from "solid-js"

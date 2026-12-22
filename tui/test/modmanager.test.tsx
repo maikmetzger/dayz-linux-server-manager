@@ -151,7 +151,6 @@ test("a asks for an ID, shows the Steam details and Enter adds the mod", async (
   expect(text).toContain("Workshop 123")
   expect(text).toContain("About Workshop 123")
   expect(text).toMatch(/ENTER\s+add to list/)
-  expect(app.legacy).toEqual([])
   await t.mockInput.pressEnter()
   await frame(t)
   expect(await modsTxt()).toBe(`${CF}\n${VPP}\n# ${COT}\n${EXP_BOOK}\n123\n`)
@@ -181,7 +180,6 @@ test("a with a listed ID says so and opens nothing", async () => {
   await t.mockInput.typeText(VPP)
   await t.mockInput.pressEnter()
   expect(await frame(t, "Mod already in list: VPPAdminTools")).toContain("Mod already in list: VPPAdminTools")
-  expect(app.legacy).toEqual([])
 })
 
 test("details screen closed without adding leaves the list alone", async () => {
@@ -315,7 +313,6 @@ test("new CE files after a sync open the link checklist", async () => {
   expect(await Bun.file(join(mission, "CustomCE", "spawnabletypes", `${VPP}_spawn.xml`)).exists()).toBe(false)
   const add = app.runner.pythonCalls("xml_parser.py").map((c) => c.cmd.slice(2)).find((a) => a[0] === "add-ce-file")
   expect(add).toEqual(["add-ce-file", join(mission, "cfgeconomycore.xml"), `${CF}_types.xml`, "types", "CustomCE/types"])
-  expect(app.legacy).toEqual([])
 })
 
 test("removing a mod with linked CE files asks to unlink each", async () => {
@@ -340,7 +337,6 @@ test("removing a mod with linked CE files asks to unlink each", async () => {
   const remove = app.runner.pythonCalls("xml_parser.py").map((c) => c.cmd.slice(2)).find((a) => a[0] === "remove-ce-file")
   expect(remove).toEqual(["remove-ce-file", join(mission, "cfgeconomycore.xml"), `${COT}_types.xml`])
   expect(await modsTxt()).not.toContain(COT)
-  expect(app.legacy).toEqual([])
 })
 
 test("q with a pending sync asks first", async () => {
@@ -369,7 +365,6 @@ test("space opens the details of the selected mod, without add", async () => {
   expect(text).toContain("About VPPAdminTools")
   expect(text).toMatch(/In list\s+Client/)
   expect(text).not.toContain("add to list")
-  expect(app.legacy).toEqual([])
 })
 
 test("a long list scrolls and keeps the selected mod in view", async () => {

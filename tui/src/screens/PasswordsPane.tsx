@@ -1,5 +1,4 @@
-// Admin IDs and passwords. Port of passwords_menu and admin_tool_submenu
-// (lib/admin_config.sh): the installed admin tool mods with their admin
+// Admin IDs and passwords. The installed admin tool mods with their admin
 // lists, the DayZ admin password and the RCON password.
 import { createMemo, createSignal, onMount, Show } from "solid-js"
 import {

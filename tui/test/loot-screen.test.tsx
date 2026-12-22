@@ -84,7 +84,6 @@ test("modular loot opens natively, a non types file opens nano after a backup", 
   expect(await frame(t)).toContain("MODULAR LOOT")
   await press(t, "q")
   expect(await frame(t)).toContain("ECONOMY FILES")
-  expect(app.legacy).toEqual([])
   await press(t, "down", "down", "enter") // core
   const core = join(mission, "cfgeconomycore.xml")
   for (let i = 0; i < 50 && !app.terminal.length; i++) await tick(40)

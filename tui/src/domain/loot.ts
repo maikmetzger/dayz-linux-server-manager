@@ -1,6 +1,5 @@
 // Loot economy files of an instance and the types.xml editor behind them.
-// Port of types_selection_menu (lib/config.sh) and config_xml_editor
-// (lib/types.sh); the XML work stays in lib/xml_parser.py.
+// The XML work is in lib/xml_parser.py.
 import { copyFile, readdir, stat } from "node:fs/promises"
 import { basename, join } from "node:path"
 import { missionPath } from "./modfiles"
@@ -9,7 +8,7 @@ import { firstLine } from "./docker"
 
 export type LootFile = { label: string; path: string; group: "types" | "core" | "db" | "config" }
 
-/** db/ files and mission configs the Bash menu offers, in its order. */
+/** db/ files and mission configs the loot menu offers, in this order. */
 const DB_FILES = ["globals.xml", "events.xml", "economy.xml", "messages.xml"]
 const MISSION_CONFIGS = [
   "cfgspawnabletypes.xml", "cfgeventspawns.xml", "cfgrandompresets.xml", "cfgeventgroups.xml",
@@ -32,7 +31,7 @@ async function findFile(dir: string, name: string, depth: number): Promise<strin
   return null
 }
 
-/** Main types.xml: db/ of the mission, anywhere in the mission, anywhere in the instance (find_types_xml). */
+/** Main types.xml: db/ of the mission, anywhere in the mission, anywhere in the instance. */
 export async function findTypesXml(instanceDir: string, mission?: string | null): Promise<string | null> {
   const root = mission === undefined ? await missionPath(instanceDir) : mission
   if (root) {
@@ -44,7 +43,7 @@ export async function findTypesXml(instanceDir: string, mission?: string | null)
   return findFile(instanceDir, "types.xml", TYPES_SEARCH_DEPTH - 1)
 }
 
-/** Files of the loot menu that exist, in the order of the Bash menu. */
+/** Files of the loot menu that exist. */
 export async function lootFiles(instanceDir: string): Promise<LootFile[]> {
   const mission = await missionPath(instanceDir)
   const files: LootFile[] = []
@@ -80,7 +79,7 @@ export type LootFilter = { name?: string; category?: string; usage?: string; tie
 
 export type LootMetadata = { categories: string[]; usages: string[]; tiers: string[] }
 
-/** Fields the editor changes; the same four as _edit_xml_item. */
+/** Fields the editor changes. */
 export const LOOT_FIELDS = ["nominal", "min", "lifetime", "restock"] as const
 export type LootField = (typeof LOOT_FIELDS)[number]
 
@@ -119,7 +118,7 @@ export class LootService {
     return res.code === 0 && res.stdout.trim() === "true"
   }
 
-  /** Keeps the untouched file as <file>.vanilla the first time it is opened, as config_xml_editor does. */
+  /** Keeps the untouched file as <file>.vanilla the first time it is opened. */
   async ensureVanilla(path: string): Promise<void> {
     if (!(await isFile(vanillaPath(path)))) await copyFile(path, vanillaPath(path))
   }

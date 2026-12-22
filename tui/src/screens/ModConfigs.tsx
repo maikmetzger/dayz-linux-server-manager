@@ -1,7 +1,6 @@
-// Config files the mods keep in the server profile. Port of mod_config_browser
-// (lib/mod_config.sh): the top level lists the mod folders (no storage, cache
+// Config files the mods keep in the server profile. The top level lists the mod folders (no storage, cache
 // or user folders), inside every file; Enter edits a file in nano with a
-// backup first, as the Bash screen does.
+// backup first.
 import { join } from "node:path"
 import { statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"

@@ -29,7 +29,7 @@ afterEach(() => {
   current = undefined
 })
 
-test("dialog wraps long text inside its panel (Bash TUI overflowed here)", async () => {
+test("dialog wraps long text inside its panel", async () => {
   const words = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running on this machine?"
   const t = await show(() => <Dialog title="Error" message={words} kind="error" onClose={() => {}} />, 50, 16)
   const text = await frame(t)

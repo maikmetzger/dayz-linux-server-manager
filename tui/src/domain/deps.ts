@@ -1,5 +1,4 @@
-// Dependency and load order checks of the Mod Manager, same rules and
-// messages as check_mod_dependencies / check_reverse_dependencies in lib/mods.sh.
+// Dependency and load order checks of the Mod Manager.
 
 type Rule = { dependent: string; required: string; requiredName: string }
 
@@ -7,7 +6,7 @@ const CF = "1559212036"
 const DABS = "2411613529"
 const EXPANSION_CORE = "2116151222"
 
-// DEPENDENCY_RULES in lib/mods.sh
+// Built in rules; workshop_rules.json adds more
 export const DEPENDENCY_RULES: Rule[] = [
   ...["1564026768", "1708571078", DABS, EXPANSION_CORE, "2275832136"]
     .map((dependent) => ({ dependent, required: CF, requiredName: "CF" })),

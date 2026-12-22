@@ -168,7 +168,7 @@ ensure_server_image() {
         --build-arg "PUID=${puid}" --build-arg "PGID=${pgid}"
 }
 
-# Manager image with this checkout's Bash TUI inside
+# Manager image with this checkout's sources inside
 # Usage: ensure_manager_image [FORCE]
 manager_image_hash() {
     local -a files=()

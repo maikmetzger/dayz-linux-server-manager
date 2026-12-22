@@ -1,8 +1,8 @@
-// Mod names from the Steam API (prefetch_mod_names in lib/mods.sh): one
-// request for all unknown IDs, results kept in the shared name cache file.
+// Mod names from the Steam API: one
+// request for all unknown IDs, results kept in the name cache file.
 
 export const STEAM_FILE_DETAILS_URL = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
-const REQUEST_TIMEOUT_MS = 5000 // same as curl --max-time 5 in the Bash version
+const REQUEST_TIMEOUT_MS = 5000
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<{ ok: boolean; json(): Promise<unknown> }>
 

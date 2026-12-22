@@ -1,13 +1,16 @@
 // Settings editor for serverDZ.cfg (categories) and BEServer_x64.cfg (one
-// table). Port of config_category_editor / config_table_editor (lib/config.sh):
+// table):
 // KEY | VALUE | DEFAULT | DESCRIPTION, Enter edits the selected key, passwords
 // are masked and typed hidden. Values are checked before they are written;
-// the first write keeps the file as .bak.
+// the first write keeps the file as .bak. The RCON table starts with the access
+// row: manager only, or open for external tools.
 import { createMemo, createResource, createSignal, Show } from "solid-js"
 import { statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import { checkValue, displayValue, isSecretKey, ruleHint, SettingsService } from "../domain/settings"
-import type { SettingsFile } from "../domain/settingsFields"
+import { BESERVER, RCON_ACCESS, type SettingsFile } from "../domain/settingsFields"
+import { InstanceAdmin } from "../domain/install"
+import { isRconExternal } from "../domain/rcon"
 import { errorText } from "../app/errors"
 import { useApp } from "../app/context"
 import { Header } from "../ui/Header"
@@ -31,7 +34,7 @@ const DESCRIPTION = { title: "DESCRIPTION", grow: 2 }
 
 type Focus = "categories" | "table"
 
-/** One table row; missing values are yellow, empty ones dim (as the Bash table). */
+/** One table row; missing values are yellow, empty ones dim. */
 export function settingsRow(file: SettingsFile, key: string, values: Record<string, string>): Cell[] {
   const value = values[key]
   const color = value === undefined ? theme.warn : value === "" ? theme.dim : undefined
@@ -49,6 +52,8 @@ export function Settings(props: { instance: Instance; file: SettingsFile; title:
   const inst = props.instance
   const file = props.file
   const service = new SettingsService(app.python, inst.dir)
+  const admin = new InstanceAdmin(app.runner, app.paths.appDir, app.paths.serversRoot)
+  const rconExternal = () => isRconExternal(values()?.RConIP)
   const single = file.categories.length === 1
   const [focus, setFocus] = createSignal<Focus>(single ? "table" : "categories")
   const [row, setRow] = createSignal(0)
@@ -56,7 +61,8 @@ export function Settings(props: { instance: Instance; file: SettingsFile; title:
   const [values, { refetch }] = createResource(async () => {
     if (!(await service.exists(file))) return null
     try {
-      return await service.read(file)
+      const read = await service.read(file)
+      return file === BESERVER ? { ...read, [RCON_ACCESS]: isRconExternal(read.RConIP) ? "external tools" : "manager only" } : read
     } catch (error) {
       await overlay.alert("Cannot read the settings", errorText(error), "error")
       return null
@@ -81,6 +87,7 @@ export function Settings(props: { instance: Instance; file: SettingsFile; title:
 
   async function edit(key: string | undefined) {
     if (!key || !values()) return
+    if (key === RCON_ACCESS) return switchRconAccess()
     const current = values()![key] ?? ""
     const value = await overlay.prompt(`Edit ${key}`, `${file.memos[key] ?? key} ${ruleHint(file.rules[key])}`.trim(), {
       initial: isSecretKey(key) ? "" : current,
@@ -90,9 +97,29 @@ export function Settings(props: { instance: Instance; file: SettingsFile; title:
     if (value === null || value === current) return
     try {
       await service.write(file, key, value)
+      // bridge mode publishes the port in the compose file: follow a new one
+      if (key === "RConPort" && !inst.hostNetwork && rconExternal()) await admin.setRconAccess(inst, true)
       overlay.toast("Saved", `${key} = ${displayValue(key, value)} (applies after a restart)`)
     } catch (error) {
       await overlay.alert("Could not save", errorText(error), "error")
+    }
+    await refetch()
+  }
+
+  async function switchRconAccess() {
+    const open = !rconExternal()
+    const ok = open
+      ? await overlay.confirm("Open RCON for external tools",
+        `Tools like BattleMetrics or CFTools can then connect to ${inst.name}, and so can anyone who has the RCON password. Use a long one.`, "Open")
+      : await overlay.confirm("Close RCON", `Only this manager can use RCON of ${inst.name} then. External tools lose their connection.`, "Close", true)
+    if (!ok) return
+    try {
+      await admin.setRconAccess(inst, open)
+      overlay.toast("Saved", open
+        ? `Restart the server, then open the port: dayz-manager ufw ${inst.name} (Windows: firewall)`
+        : "RCON is for the manager only after a restart")
+    } catch (error) {
+      await overlay.alert("Could not switch RCON access", errorText(error), "error")
     }
     await refetch()
   }

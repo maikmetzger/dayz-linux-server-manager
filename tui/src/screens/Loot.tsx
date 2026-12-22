@@ -1,4 +1,4 @@
-// Loot economy of an instance. Port of types_selection_menu (lib/config.sh):
+// Loot economy of an instance:
 // the mission's economy files; types files open in the types editor, the
 // others in nano after a backup. Modular loot (CustomCE links and merges of
 // mod files) is ModularLoot.

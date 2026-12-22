@@ -24,7 +24,7 @@ describe("parsePs", () => {
   })
 })
 
-test("container name rule matches lib/docker.sh", () => {
+test("container name rule", () => {
   expect(isDayzContainer("dayz-server1")).toBe(true)
   expect(isDayzContainer("dayz-")).toBe(false)
   expect(isDayzContainer("dayz-a_b")).toBe(false)
@@ -44,7 +44,7 @@ test("status labels", () => {
   expect(statusLabel(MISSING)).toBe("NOT CREATED")
 })
 
-test("restart is stop then up, like the Bash menu", () => {
+test("restart is stop then up", () => {
   expect(composeSteps("restart")).toEqual([["stop"], ["up", "-d"]])
   expect(composeSteps("start")).toEqual([["up", "-d"]])
 })

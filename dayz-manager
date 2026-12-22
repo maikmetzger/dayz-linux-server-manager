@@ -37,7 +37,6 @@ DayZ Manager
 
 USAGE:
   dayz-manager                         Open the server manager
-  dayz-manager classic                 Open the old Bash menu (being retired)
   dayz-manager update                  Pull new images and update this launcher
                                        (git checkout: git pull, then build)
   dayz-manager install [OPTIONS]       Create an instance without the UI
@@ -47,7 +46,8 @@ USAGE:
                                        Copy instance files to DIR (settings, profile,
                                        state, missions; --all adds the game files)
   dayz-manager import NAME DIR         Copy DIR into the instance (server stopped)
-  dayz-manager ufw NAME                Open the instance's UDP ports in UFW
+  dayz-manager ufw NAME                Open the instance's UDP ports in UFW (the RCON
+                                       port only when external RCON access is on)
   dayz-manager build                   Rebuild the images (release: the server image)
   dayz-manager shell                   Shell in the manager container
   dayz-manager help                    This help
@@ -177,8 +177,7 @@ offer_migration() {
     if [[ "${ans:-y}" =~ ^[Yy] ]]; then
         cmd_migrate
     else
-        info "Skipped. Run './dayz-manager migrate' later, or use the old host mode:"
-        info "DAYZ_HOST_MODE=1 bash server-manager.sh"
+        info "Skipped. Run 'dayz-manager migrate' when you are ready; the servers keep running as they are."
     fi
 }
 
@@ -189,16 +188,15 @@ offer_migration() {
 # Exit code of the UI after "Update manager" pulled a new image (RESTART_EXIT_CODE in tui/src/domain/update.ts)
 RESTART_EXIT_CODE=75
 
-# Usage: cmd_start [app|classic]
 cmd_start() {
     prepare
     offer_migration
     local code=0
-    run_manager 1 "${1:-app}" || code=$?
+    run_manager 1 app || code=$?
     if [[ "${code}" == "${RESTART_EXIT_CODE}" ]] && is_release; then
         step "Restarting with the new version"
         refresh_launcher || die "Could not update the launcher in ${SCRIPT_DIR}."
-        exec bash "${SCRIPT_DIR}/dayz-manager" "${1:-start}"
+        exec bash "${SCRIPT_DIR}/dayz-manager" start
     fi
     return "${code}"
 }
@@ -272,17 +270,17 @@ cmd_import() {
 }
 
 cmd_ufw() {
-    local name="${1:-}" ports port query
+    local name="${1:-}" ports
     [[ -n "${name}" ]] || die "Usage: dayz-manager ufw NAME"
     is_cmd ufw || die "ufw is not installed on this host."
     ports="$(run_manager 0 ports "${name}")" || exit 1
-    read -r port query <<< "${ports}"
-    local -a rules=("${port}:$((port + DAYZ_PORT_RANGE_EXTRA))/udp" "${query}/udp")
+    local -a ranges=()
+    read -r -a ranges <<< "${ports}"
     local sudo=""
     [[ "${EUID}" -eq 0 ]] || sudo="sudo"
-    local rule
-    for rule in "${rules[@]}"; do
-        run_arr ${sudo} ufw allow "${rule}" comment "DayZ ${name}"
+    local range
+    for range in "${ranges[@]}"; do   # ufw writes ranges as 2302:2304
+        run_arr ${sudo} ufw allow "${range/-/:}/udp" comment "DayZ ${name}"
     done
 }
 
@@ -290,8 +288,7 @@ main() {
     local cmd="${1:-start}"
     [[ $# -gt 0 ]] && shift
     case "${cmd}" in
-        start|app|preview) cmd_start app ;;
-        classic|tui)    cmd_start classic ;;
+        start|app|preview) cmd_start ;;
         update)         cmd_update ;;
         install)        cmd_install "$@" ;;
         migrate)        prepare; cmd_migrate ;;

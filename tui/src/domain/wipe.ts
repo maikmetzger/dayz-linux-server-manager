@@ -1,5 +1,4 @@
-// Wiping a server's persistence. Port of wipe_menu in server-manager.sh: the
-// same four categories and the same files. No UI code in here.
+// Wiping a server's persistence. No UI code in here.
 import { readdir, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { missionPath } from "./modfiles"

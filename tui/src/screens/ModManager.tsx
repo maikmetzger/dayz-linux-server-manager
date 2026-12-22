@@ -1,5 +1,5 @@
 // Mod Manager of one instance: load order, client/server type, add, remove,
-// sync into the container. Port of mod_manager in server-manager.sh; mod
+// sync into the container. Mod
 // details are ModDetails, new CE files after a sync the CeLink checklist.
 import { createSignal, For, Match, onMount, Show, Switch } from "solid-js"
 import { isRunning, statusLabel } from "../domain/docker"
@@ -35,7 +35,7 @@ const TYPE_SHORT: Record<ModType, string> = { both: "both", client: "client", se
 const TYPE_LABEL: Record<ModType, string> = { both: "Client + Server", client: "Client", server: "Server", disabled: "Disabled" }
 const TYPE_COLOR: Record<ModType, string> = { both: theme.text, client: theme.client, server: theme.server, disabled: theme.faint }
 
-/** Colour of the name, same rules as _mod_manager_draw_row_plain. */
+/** Colour of the name. */
 export function rowColor(row: ModRow): string {
   if (row.type === "disabled") return theme.faint
   if (row.reason.includes("M") || row.reason.includes("D")) return theme.warn

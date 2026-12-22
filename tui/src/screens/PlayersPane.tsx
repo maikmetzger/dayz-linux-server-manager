@@ -1,6 +1,6 @@
-// Online players. Port of players_menu (lib/players.sh): a table with join
+// Online players. A table with join
 // time, time online, ping and GUID; kick, ban, message and details. Refreshes
-// by itself while it is open (PORTING: "player list (auto refresh)").
+// by itself while it is open.
 import { createSignal, onCleanup, onMount, Show } from "solid-js"
 import { isRunning } from "../domain/docker"
 import type { Instance } from "../domain/instances"

@@ -5,8 +5,6 @@
 # Each image carries the dayz.src-hash label a local build would get
 # (docker/image-hash.sh), so lib/stack.sh can tell whether a published server
 # image matches the sources of a checkout before it uses it.
-# The packages start private on ghcr.io: set them to public once in the
-# package settings, or install.sh cannot pull without a login.
 name: images
 
 on:
@@ -24,7 +22,6 @@ on:
       - 'install.ps1'
       - 'dayz-manager.ps1'
       - 'install-dayz-docker.sh'
-      - 'server-manager.sh'
       - 'tests/**'
       - '.github/workflows/images.yml'
   workflow_dispatch:

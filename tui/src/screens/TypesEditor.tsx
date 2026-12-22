@@ -1,4 +1,4 @@
-// types.xml editor. Port of config_xml_editor (lib/types.sh): one row per
+// types.xml editor. One row per
 // item with nominal, min, lifetime and restock next to the vanilla value,
 // filters by name, category, usage and tier, details of the selected item
 // below. Enter picks a field and edits it; a changed value shows in yellow.

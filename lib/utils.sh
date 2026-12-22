@@ -18,7 +18,7 @@ log()  { printf '[%s] %s\n' "$(date -Is)" "$*"; }
 warn() { printf '[%s] WARN: %s\n' "$(date -Is)" "$*" >&2; }
 die()  { printf '[%s] ERROR: %s\n' "$(date -Is)" "$*" >&2; exit 1; }
 
-# TUI-friendly logging (used by installer)
+# Colored output (launcher and installer)
 hr()   { printf '%s────────────────────────────────────────────────────────────%s\n' "${RED:-}" "${RESET:-}"; }
 step() { printf '\n%s%s▶ %s%s\n' "${RED:-}" "${BOLD:-}" "$*" "${RESET:-}"; }
 info() { printf '  %s%s%s\n' "${WHITE:-}" "$*" "${RESET:-}"; }
@@ -32,18 +32,6 @@ run_arr() { show_cmd "$*"; "$@"; }
 # Run a command inside a directory without eval (paths may contain quotes/spaces)
 # Usage: run_in_dir "/path/to/instance" docker compose up -d
 run_in_dir() { local dir="$1"; shift; show_cmd "cd '$dir' && $*"; (cd "$dir" && "$@"); }
-
-# Append one line to a file. If the file does not end with a newline the
-# line is started on a fresh line first, otherwise "123" + "456" would
-# silently become "123456".
-# Usage: append_line "$file" "$text"
-append_line() {
-    local file="$1" text="$2"
-    if [[ -s "$file" && -n "$(tail -c1 "$file")" ]]; then
-        printf '\n' >> "$file"
-    fi
-    printf '%s\n' "$text" >> "$file"
-}
 
 # -----------------------------------------------------------------------------
 # User Identity Resolution
@@ -86,7 +74,7 @@ get_user_home() {
 # Initialize user identity variables if not already set
 init_user_identity() {
     # USER/LOGNAME are not guaranteed (cron, some containers, `env -i`); with
-    # set -u the unguarded $USER aborted the script before the menu appeared.
+    # set -u the unguarded $USER aborted the script.
     INVOKING_USER="${DAYZ_USER:-${SUDO_USER:-${LOGNAME:-${USER:-$(id -un)}}}}"
     INVOKING_HOME="${DAYZ_HOME:-$(get_user_home "$INVOKING_USER")}"
     export INVOKING_USER INVOKING_HOME
@@ -159,55 +147,4 @@ dotenv_get() {
         val="${val//\$\$/\$}"
     fi
     printf "%s" "${val}"
-}
-
-# -----------------------------------------------------------------------------
-# Mission Resolution
-# -----------------------------------------------------------------------------
-
-# Find active mission path from serverDZ.cfg
-get_mission_path() {
-    local instance_dir="$1"
-    local cfg=""
-    
-    # Try common config locations
-    local cfg_paths=(
-        "${instance_dir}/data/config/serverDZ.cfg"
-        "${instance_dir}/data/serverfiles/serverDZ.cfg"
-        "${instance_dir}/serverfiles/serverDZ.cfg"
-        "${instance_dir}/serverDZ.cfg"
-    )
-    for p in "${cfg_paths[@]}"; do
-        if [[ -f "$p" ]]; then cfg="$p"; break; fi
-    done
-
-    local template=""
-    if [[ -n "$cfg" ]]; then
-        # More flexible regex for template (handles indentation and spaces)
-        # Accept every spelling DayZ allows: indented, inside a one-line
-        # "class Missions { class DayZ { template = "..."; }; };" and any case.
-        template=$(grep -ioE 'template[[:space:]]*=[[:space:]]*"[^"]+"' "$cfg" | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-    fi
-    
-    if [[ -n "$template" ]]; then
-        local paths=(
-            "${instance_dir}/data/serverfiles/mpmissions/${template}"
-            "${instance_dir}/data/mpmissions/${template}"
-            "${instance_dir}/serverfiles/mpmissions/${template}"
-            "${instance_dir}/mpmissions/${template}"
-        )
-        for p in "${paths[@]}"; do
-            [[ -d "$p" ]] && { echo "$p"; return 0; }
-        done
-    fi
-
-    # Fallback: Find mission by looking for economy files
-    local fallback
-    fallback=$(find "${instance_dir}" -maxdepth 6 -name "cfgeconomycore.xml" -o -name "economy.xml" 2>/dev/null | head -n 1)
-    if [[ -n "$fallback" ]]; then
-        dirname "$fallback"
-        return 0
-    fi
-
-    return 1
 }

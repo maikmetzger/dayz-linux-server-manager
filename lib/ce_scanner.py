@@ -317,7 +317,7 @@ def only_new(results):
 # ---------------------------------------------------------------------------
 
 def to_rows(results):
-    """One line per result for bash (parse_scan_result in lib/mod_config.sh)."""
+    """One line per result."""
     rows = []
     for item in results:
         rows.append(join_row((

@@ -78,25 +78,3 @@ get_container_status() {
         echo "STOPPED"
     fi
 }
-
-# List all DayZ containers
-# Returns: container names, one per line
-list_dayz_containers() {
-    ${DOCKER_ARR[*]} ps -a --format '{{.Names}}' 2>/dev/null | grep -E '^dayz-[A-Za-z0-9][A-Za-z0-9-]{0,31}$' || true
-}
-
-# Get compose working directory for a container
-# Usage: dir=$(compose_workdir_for_container "dayz-server1")
-compose_workdir_for_container() {
-    local container="$1"
-    ${DOCKER_ARR[*]} inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "${container}" 2>/dev/null || true
-}
-
-# Check if directory looks like a compose project
-# Usage: if container_has_compose_dir "/path/to/dir"; then ...
-container_has_compose_dir() {
-    local dir="$1"
-    [[ -d "${dir}" ]] || return 1
-    [[ -f "${dir}/docker-compose.yml" || -f "${dir}/.dayz-instance" ]] || return 1
-    return 0
-}

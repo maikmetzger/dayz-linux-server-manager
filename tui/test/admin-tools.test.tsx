@@ -153,6 +153,6 @@ test("passwords: tools with admin counts, Steam names, hidden password input", a
   expect(text).not.toContain("s3cret")
   await t.mockInput.pressEnter()
   await tick(40)
-  expect(await readFile(join(dir, "data", "config", "BEServer_x64.cfg"), "utf8")).toBe("RConPassword s3cret\n")
+  expect(await readFile(join(dir, "data", "config", "BEServer_x64.cfg"), "utf8")).toBe("RConPassword s3cret\nRConIP 127.0.0.1\n")
   expect(await frame(t)).toContain("RCON PASSWORD UPDATED".slice(0, 13))
 })

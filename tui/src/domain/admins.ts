@@ -1,5 +1,4 @@
-// Admin IDs of the admin tool mods and the server passwords. Port of
-// lib/admin_config.sh: same tools, files and formats. Writes go through a
+// Admin IDs of the admin tool mods and the server passwords. Writes go through a
 // temporary file and a rename, so a crash never leaves half a file.
 import { chown, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -148,11 +147,11 @@ export async function setDayzAdminPassword(python: PythonBridge, inst: Instance,
   await configSet(python, "cfg", file, "passwordAdmin", password)
 }
 
-/** RConPassword of BEServer_x64.cfg; the file is created when missing (set_rcon_password). */
+/** RConPassword of BEServer_x64.cfg; the file is created when missing, for the manager only until RCON settings open it. */
 export async function setRconPassword(python: PythonBridge, inst: Instance, password: string): Promise<void> {
   if (/\s/.test(password)) throw new Error("The RCON password must not contain spaces")
   const file = join(configDir(inst), "BEServer_x64.cfg")
-  if ((await readText(file)) === null) return writeAtomic(file, `RConPassword ${password}\n`)
+  if ((await readText(file)) === null) return writeAtomic(file, `RConPassword ${password}\nRConIP 127.0.0.1\n`)
   await configSet(python, "beserver", file, "RConPassword", password)
 }
 

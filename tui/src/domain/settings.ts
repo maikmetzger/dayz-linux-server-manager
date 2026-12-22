@@ -1,8 +1,7 @@
 // Settings editor without UI: read and write serverDZ.cfg / BEServer_x64.cfg
 // through lib/config_parser.py, check values against the rules of
-// settingsFields.ts. Port of config_category_editor / config_table_editor in
-// lib/config.sh; the files are edited in the volume directly, so the server
-// does not have to run (the Bash editor needs the container).
+// settingsFields.ts. The files are edited in the volume directly, so the server
+// does not have to run.
 import { copyFile, stat } from "node:fs/promises"
 import { join } from "node:path"
 import type { PythonBridge } from "./python"
@@ -28,7 +27,7 @@ export function parseRule(rule: string | undefined): Rule {
   return { type: "string", ...bounds }
 }
 
-/** Hint for the edit prompt, as _cfg_validation_hint: "(1-127)", "(0 or 1)", "(Short,Full)". */
+/** Hint for the edit prompt: "(1-127)", "(0 or 1)", "(Short,Full)". */
 export function ruleHint(rule: string | undefined): string {
   if (!rule) return ""
   const [type, range] = rule.split(":", 2)
@@ -37,8 +36,7 @@ export function ruleHint(rule: string | undefined): string {
   return ""
 }
 
-/** Why VALUE does not fit KEY, null when it does. Stricter than the Bash editor,
- *  which only warned about booleans: a wrong value here keeps the server from starting. */
+/** Why VALUE does not fit KEY, null when it does: a wrong value here keeps the server from starting. */
 export function checkValue(file: SettingsFile, key: string, value: string): string | null {
   if (file.format === "cfg" && /["\r\n]/.test(value)) return "Double quotes and line breaks are not allowed."
   if (file.format === "beserver" && (value === "" || /\s/.test(value))) return "The value must not be empty or contain spaces."
@@ -66,7 +64,7 @@ export function isSecretKey(key: string): boolean {
   return key.toLowerCase().includes("password")
 }
 
-/** Value column: passwords never shown, missing keys marked (as _cfg_editor_draw_row). */
+/** Value column: passwords never shown, missing keys marked. */
 export function displayValue(key: string, value: string | undefined): string {
   if (value === undefined) return "(not set)"
   if (value === "") return "(empty)"

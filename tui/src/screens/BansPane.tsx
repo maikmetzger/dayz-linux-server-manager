@@ -1,4 +1,4 @@
-// Ban list. Port of ban_list_menu (lib/players.sh): the records of
+// Ban list. The records of
 // bans.json with reason, duration and expiry; unban removes the record and
 // the bans.txt line and reloads the bans.
 import { createSignal, onMount } from "solid-js"

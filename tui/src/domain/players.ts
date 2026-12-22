@@ -1,5 +1,5 @@
-// Online players and bans of one instance. Port of lib/players.sh: the
-// session bookkeeping and the ban records stay in lib/player_manager.py and
+// Online players and bans of one instance. The
+// session bookkeeping and the ban records are in lib/player_manager.py and
 // lib/ban_manager.py, RCON does kick/say/loadbans, bans.txt is edited inside
 // the server container with the values passed as arguments (never in a script).
 import { readFile } from "node:fs/promises"
@@ -12,7 +12,7 @@ import type { PlayersResult, RconClient } from "./rcon"
 
 const FIELD_SEP = "\x1f" // lib/rowfmt.py: bash reads rows with IFS=$'\x1f'
 const DEFAULT_MAX_PLAYERS = 60
-const BANS_TXT = "/dayz/serverfiles/battleye/bans.txt" // DAYZ_CONTAINER_BANS_TXT in lib/constants.sh
+const BANS_TXT = "/dayz/serverfiles/battleye/bans.txt"
 const PERMANENT = -1 // BAN_PERMANENT_MARKER: bans.txt expiry column, and "no expiry" in minutes
 const MINUTES = { m: 1, h: 60, d: 60 * 24 } as const
 
@@ -26,7 +26,7 @@ export function stateDir(inst: Instance): string {
   return join(inst.dir, "data", "state", "players")
 }
 
-/** maxPlayers of serverDZ.cfg, 60 when missing (get_max_players). */
+/** maxPlayers of serverDZ.cfg, 60 when missing. */
 export function parseMaxPlayers(cfg: string): number {
   const match = /maxPlayers\s*=\s*(\d+)/.exec(cfg)
   return match ? Number(match[1]) : DEFAULT_MAX_PLAYERS
@@ -145,7 +145,7 @@ export class PlayerAdmin {
   async unban(guid: string): Promise<BanOutcome> {
     if (!guid) throw new PlayerError("This ban record has no GUID, so nothing can be removed from bans.txt. Remove the entry from bans.json by hand.")
     await this.python.run("ban_manager.py", ["--file", join(stateDir(this.inst), "bans.json"), "remove", "--guid", guid])
-    // only lines whose first field is exactly the GUID (safe_container_remove_line)
+    // only lines whose first field is exactly the GUID
     await this.containerShell(`[ -f "$2" ] || exit 0; awk -v key="$1" '$1 != key' "$2" > "$2.tmp" && mv "$2.tmp" "$2"`,
       [guid, BANS_TXT], "Could not update bans.txt inside the container. Is it running?")
     const reloaded = await this.rcon.action("loadbans").catch(() => null)

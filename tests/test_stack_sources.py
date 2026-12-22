@@ -27,7 +27,7 @@ def manager_sources(script_dir):
 class ManagerSourcesTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        for path in ("server-manager.sh", "lib/mods.sh", "tui/src/main.tsx", "tui/package.json",
+        for path in ("run.sh", "lib/utils.sh", "tui/src/main.tsx", "tui/package.json",
                      ".git/HEAD", ".git/objects/ab/cdef", "tui/node_modules/x/index.js",
                      "tui/test/a.test.ts", "tests/test_x.py", "docs/PORTING.md", "README.md",
                      "lib/__pycache__/mods.cpython-312.pyc", "data/workshop_cache_v3.json"):
@@ -38,7 +38,7 @@ class ManagerSourcesTest(unittest.TestCase):
 
     def test_only_shipped_files_count(self):
         self.assertEqual(manager_sources(self.dir),
-                         ["lib/mods.sh", "server-manager.sh", "tui/package.json", "tui/src/main.tsx"])
+                         ["lib/utils.sh", "run.sh", "tui/package.json", "tui/src/main.tsx"])
 
     def test_git_activity_does_not_change_the_list(self):
         before = manager_sources(self.dir)

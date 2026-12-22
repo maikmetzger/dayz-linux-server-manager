@@ -1,6 +1,5 @@
 // Steam Workshop search and mod details through lib/workshop_search.py.
-// Port of the fetching side of workshop_browser (lib/workshop.sh): search
-// pages, details of one mod, the dependency chain to add with it, and the
+// Search pages, details of one mod, the dependency chain to add with it, and the
 // framework/conflict rules from workshop_rules.json.
 import { firstLine } from "./docker"
 import { PythonError, type PythonBridge } from "./python"

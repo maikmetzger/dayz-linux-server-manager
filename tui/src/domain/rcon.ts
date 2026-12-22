@@ -1,6 +1,6 @@
 // BattlEye RCON for one instance through lib/be_rcon.py inside the server
-// container. Port of lib/rcon_lib.sh: the passwords travel as environment
-// variables (docker exec -e NAME), never on a command line.
+// container. The passwords travel as environment variables
+// (docker exec -e NAME), never on a command line.
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Docker } from "./docker"
@@ -36,6 +36,12 @@ export type RconClient = {
   command(command: string): Promise<string>
 }
 
+/** RConIP 127.x: only the manager reaches RCON (from inside the container), everything
+ *  else lets external tools connect. Same rule as is_rcon_external in lib/instance_files.sh. */
+export function isRconExternal(rconIp: string | undefined): boolean {
+  return !rconIp?.startsWith("127.")
+}
+
 /** RConPort and RConPassword of BEServer_x64.cfg. */
 export function parseBeConfig(text: string): { port: number | null; password: string } {
   let port: number | null = null
@@ -61,7 +67,7 @@ async function readOptional(path: string): Promise<string> {
   }
 }
 
-/** Port and passwords of an instance, same rules as get_rcon_credentials; throws when RCON is not set up. */
+/** Port and passwords of an instance; throws when RCON is not set up. */
 export async function readCredentials(inst: Instance): Promise<RconCredentials> {
   const config = join(inst.dir, "data", "config")
   const be = await readOptional(join(config, "BEServer_x64.cfg"))
@@ -95,7 +101,7 @@ export class Rcon implements RconClient {
     private dockerBin = "docker",
   ) {}
 
-  /** Copies lib/be_rcon.py into the container once per Rcon object (ensure_rcon_script). */
+  /** Copies lib/be_rcon.py into the container once per Rcon object. */
   private async ensureScript(): Promise<void> {
     if (this.copied) return
     const res = await this.runner.run([this.dockerBin, "cp", join(this.libDir, "be_rcon.py"), `${this.inst.container}:${SCRIPT_IN_CONTAINER}`])

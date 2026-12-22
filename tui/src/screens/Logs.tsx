@@ -1,4 +1,4 @@
-// Logs of one instance. Port of log_browser_menu: the live container output
+// Logs of one instance. The live container output
 // and the server's log files (RPT, ADM, script logs) in data/profile, as tabs.
 import { createSignal, Match, Switch } from "solid-js"
 import { join } from "node:path"
@@ -13,7 +13,7 @@ import { nextTab, Tabs, type TabItem } from "../ui/Tabs"
 import { FileBrowser } from "./FileBrowser"
 import { LogPane } from "./LogPane"
 
-const CONTAINER_TAIL = 100 // lines of history before following, as in the Bash TUI
+const CONTAINER_TAIL = 100 // lines of history before following
 
 const TABS: TabItem[] = [
   { id: "container", label: "Container log" },

@@ -1,5 +1,4 @@
-// File browser inside a screen (logs, mod configs). Port of fb_browse_dir:
-// folders open with Enter, files are followed live (tail -F); in "all" mode
+// File browser inside a screen (logs, mod configs). Folders open with Enter, files are followed live (tail -F); in "all" mode
 // entries can be created, deleted, edited with nano (keeping FILE.bak) and
 // restored from a .bak. Esc at the top folder goes to the screen.
 import { createEffect, createSignal, on, Show } from "solid-js"
