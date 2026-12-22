@@ -62,9 +62,7 @@ The start screen lists every server with its live status, ports and network mode
 
 ### Dashboard
 
-<img src="docs/images/dashboard.png" alt="Dashboard" width="760">
-
-Start, stop and restart, with the Docker output streamed into the panel. The cards show CPU and memory with a history graph, uptime and the mod count. `SYNC NEEDED` in the header means the mod list changed and the server does not have the new mods yet.
+The screen at the top of this page. Start, stop and restart, with the Docker output streamed into the panel. The cards show CPU and memory with a history graph, uptime and the mod count. `SYNC NEEDED` in the header means the mod list changed and the server does not have the new mods yet.
 
 ### Mod Manager
 
