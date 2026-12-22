@@ -218,13 +218,29 @@ test("s syncs in the container, streams the output and clears [SYNC NEEDED]", as
   await t.mockInput.pressKey("s")
   await tick(60)
   const text = await frame(t)
-  expect(text).toContain("$ bash -c /dayz/run.sh sync-mods; /dayz/run.sh sync-servermods")
+  expect(text).toContain("$ bash -c /dayz/run.sh sync-mods; a=$?; /dayz/run.sh sync-servermods")
   expect(text).toContain("Done.")
   expect(text).not.toContain("SYNC NEEDED")
   expect(await exists("data/config/.needs_sync")).toBe(false)
   expect(await exists("data/state/update_cache.json")).toBe(true)
   const exec = app.runner.calls.find((c) => c.cmd[1] === "exec")
   expect(exec?.cmd.slice(0, 3)).toEqual(["docker", "exec", "dayz-alpha"])
+})
+
+test("a failed sync keeps [SYNC NEEDED] and says why", async () => {
+  const app = setup()
+  app.runner.execOutput = ["FAILED login with result code Invalid Password"]
+  app.runner.execResult = { code: 1, stdout: "", stderr: "" }
+  app.runner.python["workshop_search.py"] = { code: 0, stdout: '{"mods": {}, "update_count": 0}', stderr: "" }
+  const t = await openMods(app)
+  await t.mockInput.pressEnter()
+  await tick(30)
+  await t.mockInput.pressKey("s")
+  await tick(60)
+  const text = await frame(t)
+  expect(text).toContain("SYNC FAILED")
+  expect(text).toContain("SYNC NEEDED")
+  expect(await exists("data/config/.needs_sync")).toBe(true)
 })
 
 test("new CE files after a sync offer the classic link dialog", async () => {
