@@ -3,6 +3,8 @@
 import os
 import sys
 import json
+import struct
+import zlib
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib'))
@@ -138,3 +140,34 @@ class PlayerParsingTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SilentServerTest(unittest.TestCase):
+    """Audit L6: a command without any reply printed nothing and exited 0."""
+
+    def test_raw_command_without_reply_fails(self):
+        import socket
+        import subprocess
+        import threading
+        srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        srv.bind(('127.0.0.1', 0))
+        port = srv.getsockname()[1]
+
+        def serve():
+            data, addr = srv.recvfrom(1024)  # login: accept it, then stay silent
+            body = b'\xff\x00\x01'
+            srv.sendto(b'BE' + struct.pack('<I', zlib.crc32(body) & 0xffffffff) + body, addr)
+            srv.settimeout(5)
+            try:
+                srv.recvfrom(1024)
+            except OSError:
+                pass
+
+        threading.Thread(target=serve, daemon=True).start()
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib', 'be_rcon.py')
+        res = subprocess.run([sys.executable, script, '--host', '127.0.0.1', '--port', str(port),
+                              '--password-env', 'PW', '--command', 'players'],
+                             capture_output=True, text=True, env=dict(os.environ, PW='x'), timeout=20)
+        srv.close()
+        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        self.assertIn('No answer from the server', res.stderr)

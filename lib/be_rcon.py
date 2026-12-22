@@ -45,6 +45,10 @@ def player_from_match(match):
     }
 
 
+NO_REPLY = ("No answer from the server (the RCON session may have timed out after "
+            "45 s without traffic; reconnect)")
+
+
 class ResponseAssembler:
     """Collects the command-response packets for one command.
 
@@ -397,7 +401,9 @@ class BattlEyeRcon:
                     continue
                     
                 resp = self.send_command(cmd)
-                if resp:
+                if resp is None:
+                    print(NO_REPLY)
+                elif resp:
                     print(resp.strip())
             except KeyboardInterrupt:
                 break
@@ -496,6 +502,10 @@ if __name__ == "__main__":
         elif args.command:
             # Raw command mode
             resp = client.send_command(args.command)
+            if resp is None:
+                # silence was taken for success: say it, and fail the command
+                print(NO_REPLY, file=sys.stderr)
+                sys.exit(2)
             if resp:
                 print(resp.strip())
         else:
