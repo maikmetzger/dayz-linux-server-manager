@@ -2,6 +2,7 @@
 // same four categories and the same files. No UI code in here.
 import { readdir, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
+import { missionPath } from "./modfiles"
 
 export type WipePart = "players" | "vehicles" | "bases" | "loot"
 
@@ -12,24 +13,18 @@ export const WIPE_PARTS: { part: WipePart; label: string; detail: string }[] = [
   { part: "loot", label: "Wipe loot", detail: "economy reset" },
 ]
 
-const MAX_DEPTH = 6 // mpmissions/<mission>/storage_1 sits two levels down; stay well clear of runaway scans
-
-/** First folder named storage_1 below root (find -name storage_1 -type d -print -quit); null when none. */
-export async function findStorageDir(root: string, depth = 0): Promise<string | null> {
-  if (depth > MAX_DEPTH) return null
-  let entries
+/** storage_1 of the active mission (template in serverDZ.cfg; run.sh passes -instanceId=1).
+ *  The first storage_1 anywhere could belong to a map the server ran before. */
+export async function findStorageDir(instanceDir: string): Promise<{ mission: string | null; storage: string | null }> {
+  const mission = await missionPath(instanceDir)
+  if (!mission) return { mission: null, storage: null }
+  const storage = join(mission, "storage_1")
   try {
-    entries = await readdir(root, { withFileTypes: true })
+    if ((await stat(storage)).isDirectory()) return { mission, storage }
   } catch {
-    return null
+    // not saved yet
   }
-  const folders = entries.filter((e) => e.isDirectory()).map((e) => e.name).sort()
-  if (folders.includes("storage_1")) return join(root, "storage_1")
-  for (const name of folders) {
-    const found = await findStorageDir(join(root, name), depth + 1)
-    if (found) return found
-  }
-  return null
+  return { mission, storage: null }
 }
 
 export function missionsRoot(instanceDir: string): string {

@@ -22,6 +22,8 @@ beforeEach(async () => {
   await writeFile(join(storage, "players.db"), "x")
   await writeFile(join(storage, "data", "types.bin"), "x")
   await writeFile(join(storage, "data", "building.bin"), "x")
+  await mkdir(join(dir, "data", "config"), { recursive: true })
+  await writeFile(join(dir, "data", "config", "serverDZ.cfg"), 'template = "dayzOffline.chernarusplus";\n')
 })
 afterEach(async () => {
   current?.renderer.destroy()
@@ -141,10 +143,14 @@ test("wipe toggles parts, refuses while running and wipes when stopped", async (
   expect(await readdir(join(storage, "data"))).toEqual(["building.bin"])
 })
 
-test("wipe without storage_1 says where it looked", async () => {
-  await rm(join(dir, "data", "serverfiles"), { recursive: true })
+test("wipe without storage_1 says what is missing", async () => {
+  await rm(storage, { recursive: true })
   const t = await open(setup(), "Wipe server data")
-  expect(await frame(t)).toContain("Could not find a storage_1")
+  expect(await frame(t)).toContain("No storage_1 in")
+  await rm(join(dir, "data", "serverfiles"), { recursive: true })
+  t.renderer.destroy()
+  const t2 = await open(setup(), "Wipe server data")
+  expect(await frame(t2)).toContain("Could not find the mission folder")
 })
 
 test("console sends commands, prints answers and keeps a history", async () => {

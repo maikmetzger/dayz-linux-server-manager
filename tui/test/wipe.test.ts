@@ -17,9 +17,18 @@ beforeEach(async () => {
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
-test("finds storage_1 below mpmissions", async () => {
-  expect(await findStorageDir(missionsRoot(dir))).toBe(storage)
-  expect(await findStorageDir(join(dir, "nothing"))).toBeNull()
+test("finds storage_1 of the active mission, not of a map the server ran before", async () => {
+  const cfgDir = join(dir, "data", "config")
+  await mkdir(cfgDir, { recursive: true })
+  await writeFile(join(cfgDir, "serverDZ.cfg"), 'class Missions { class DayZ { template = "dayzOffline.enoch"; }; };\n')
+  const enoch = join(missionsRoot(dir), "dayzOffline.enoch")
+  await mkdir(enoch)
+  expect(await findStorageDir(dir)).toEqual({ mission: enoch, storage: null })
+  await mkdir(join(enoch, "storage_1"))
+  expect(await findStorageDir(dir)).toEqual({ mission: enoch, storage: join(enoch, "storage_1") })
+  await writeFile(join(cfgDir, "serverDZ.cfg"), 'template = "dayzOffline.chernarusplus";\n')
+  expect((await findStorageDir(dir)).storage).toBe(storage)
+  expect(await findStorageDir(join(dir, "nothing"))).toEqual({ mission: null, storage: null })
 })
 
 test("players and vehicles remove their files", async () => {

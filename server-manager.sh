@@ -629,12 +629,17 @@ mod_manager() {
 # Wipe Menu
 # =============================================================================
 wipe_menu() {
-    local storage_root="${SELECTED_DIR}/data/serverfiles/mpmissions"
-    local storage_dir
-    storage_dir=$(find "${storage_root}" -name "storage_1" -type d -print -quit 2>/dev/null || true)
-    
-    if [[ -z "$storage_dir" ]]; then
-        show_message "Could not find storage_1 directory in ${storage_root}" "Error"
+    # The active mission (template in serverDZ.cfg): the first storage_1 found
+    # could belong to a map the server ran before (run.sh passes -instanceId=1)
+    local mission storage_dir
+    mission="$(get_mission_path "${SELECTED_DIR}" || true)"
+    if [[ -z "$mission" ]]; then
+        show_message "Could not find the mission folder of ${SELECTED_NAME} (template in serverDZ.cfg)" "Error"
+        return
+    fi
+    storage_dir="${mission}/storage_1"
+    if [[ ! -d "$storage_dir" ]]; then
+        show_message "No storage_1 in ${mission}: the server has not saved anything on this map yet" "Error"
         return
     fi
 

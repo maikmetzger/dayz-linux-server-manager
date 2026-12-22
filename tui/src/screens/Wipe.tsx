@@ -3,7 +3,7 @@
 import { createMemo, createSignal, onMount, Show } from "solid-js"
 import { isRunning, statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"
-import { findStorageDir, missionsRoot, wipe, WIPE_PARTS, type WipePart } from "../domain/wipe"
+import { findStorageDir, wipe, WIPE_PARTS, type WipePart } from "../domain/wipe"
 import { useApp } from "../app/context"
 import { Header } from "../ui/Header"
 import { KeyBar } from "../ui/KeyBar"
@@ -34,11 +34,16 @@ export function Wipe(props: { instance: Instance; onBack: () => void }) {
   const overlay = useOverlay()
   const inst = props.instance
   const [storage, setStorage] = createSignal<string | null | undefined>(undefined)
+  const [mission, setMission] = createSignal<string | null>(null)
   const [chosen, setChosen] = createSignal(new Set<WipePart>())
   const status = () => app.store.statusOf(inst)
   const items = createMemo(() => wipeItems(chosen()))
 
-  onMount(async () => setStorage(await findStorageDir(missionsRoot(inst.dir))))
+  onMount(async () => {
+    const found = await findStorageDir(inst.dir)
+    setMission(found.mission)
+    setStorage(found.storage)
+  })
 
   function toggle(part: WipePart) {
     const next = new Set(chosen())
@@ -95,7 +100,9 @@ export function Wipe(props: { instance: Instance; onBack: () => void }) {
           <Panel title="Storage" flexShrink={0}>
             <Show when={storage() !== undefined} fallback={<text fg={theme.faint}>Looking for storage_1...</text>}>
               <Show when={storage()} fallback={
-                <text fg={theme.error} wrapMode="word">Could not find a storage_1 directory in {missionsRoot(inst.dir)}</text>}>
+                <text fg={theme.error} wrapMode="word">{mission()
+                  ? `No storage_1 in ${mission()}: the server has not saved anything on this map yet.`
+                  : "Could not find the mission folder (template in serverDZ.cfg)."}</text>}>
                 {(dir) => <text fg={theme.text} wrapMode="char">{dir()}</text>}
               </Show>
             </Show>
