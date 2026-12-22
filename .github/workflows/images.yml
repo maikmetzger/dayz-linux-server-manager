@@ -58,7 +58,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bunx tsc --noEmit
-          bun test
+          bun run test   # with a longer per test limit: the runner is slower than a desktop
 
   images:
     needs: test

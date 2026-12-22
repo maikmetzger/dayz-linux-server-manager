@@ -46,6 +46,7 @@
 
 ### Fixed
 - Tests that needed root (run.sh profile folder) or reached the real docker through sudo now pass on the CI runner
+- UI tests wait for what the screen shows instead of fixed times, so a slow CI runner no longer fails them (`bun run test` sets a 20 s limit per test)
 - Audit fixes, see `docs/AUDIT.md`: config editor no longer writes broken `serverDZ.cfg`/`BEServer_x64.cfg`; server image builds for root and existing IDs; healthcheck sees a stopped server; migrated instances keep their Steam login; wipe targets the active map; a failed mod sync keeps [SYNC NEEDED]; import keeps the target instance's identity; ban and session files are written atomically and locked; shutdown waits as long as the warning says; errors in the new UI no longer break the terminal
 - Ban expiry daemon failed with `ModuleNotFoundError: rowfmt` (the file was never copied into the container)
 - The manager image was rebuilt after every commit or fetch: the source hash included `.git`

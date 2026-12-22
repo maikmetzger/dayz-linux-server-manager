@@ -29,7 +29,7 @@ DAYZ_HOST_MODE=1 bash server-manager.sh
 # Run tests
 python3 -m pytest tests/
 python3 tests/test_merge_tracking.py
-(cd tui && bun install && bun test && bunx tsc --noEmit)
+(cd tui && bun install && bun run test && bunx tsc --noEmit)
 
 # Syntax validation
 bash -n lib/*.sh
@@ -159,4 +159,4 @@ into the server at `/dayz/<dir>` as a volume subpath (`lib/instance_files.sh`).
 - Write regression test for every bug fix
 - Make code mockable: wrap steamcmd, curl, docker
 - Python CLI tools should be runnable standalone with `--test-*` flags
-- `tui/test/`: `bun test`, fakes in `test/fakes.ts`, screen snapshots via `testRender` (update with `bun test --update-snapshots`)
+- `tui/test/`: `bun run test`, fakes in `test/fakes.ts` (wait with `waitFrame`/`settledFrame`, never with fixed ticks before an assertion), screen snapshots via `testRender` (update with `bun test --update-snapshots`)

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { App } from "../src/app/App"
 import { bunRunner } from "../src/domain/process"
-import { fakeApp, instance, tick, type FakeApp } from "./fakes"
+import { fakeApp, instance, tick, type FakeApp, settledFrame, waitFrame } from "./fakes"
 
 type Setup = Awaited<ReturnType<typeof testRender>>
 let current: Setup | undefined
@@ -36,20 +36,19 @@ function setup(): FakeApp {
   return app
 }
 
-async function frame(t: Setup) {
-  await tick(40)
-  await t.renderOnce()
-  return t.captureCharFrame()
+/** The frame once WANT is shown, or once it settled when no WANT is given. */
+async function frame(t: Setup, want?: string) {
+  return want ? waitFrame(t, (text) => text.includes(want)) : settledFrame(t, 40)
 }
 
 async function open(app: FakeApp, entry: string) {
   current = await testRender(() => <App deps={app.deps} />, { width: 130, height: 32 })
-  await tick(20)
+  await frame(current, "INSTANCES")
   await current.mockInput.pressEnter()
-  await tick(20)
-  const rows = (await frame(current)).split("\n")
+  const rows = (await frame(current, entry)).split("\n")
   const y = rows.findIndex((l) => l.includes(entry))
   await current.mockMouse.click(rows[y]!.indexOf(entry), y)
+  await waitFrame(current, (text) => /hostname|RConPort|Config not found/.test(text)) // the file is read through Python
   return current
 }
 
@@ -74,19 +73,17 @@ test("editing a value checks it, writes it and keeps a backup", async () => {
   await t.mockInput.pressArrow("down") // maxPlayers
   await tick(20)
   await t.mockInput.pressEnter()
-  await tick(20)
-  expect(await frame(t)).toContain("EDIT MAXPLAYERS")
+  expect(await frame(t, "EDIT MAXPLAYERS")).toContain("EDIT MAXPLAYERS")
   for (let i = 0; i < 2; i++) await t.mockInput.pressBackspace()
   await t.mockInput.typeText("500")
   await t.mockInput.pressEnter()
-  expect(await frame(t)).toContain("Between 1 and 127.")
+  expect(await frame(t, "Between 1 and 127.")).toContain("Between 1 and 127.")
   for (let i = 0; i < 3; i++) await t.mockInput.pressBackspace()
   await t.mockInput.typeText("40")
   await t.mockInput.pressEnter()
-  await tick(80)
+  const text = await waitFrame(t, (f) => f.includes("SAVED") && /maxPlayers\s+40/.test(f))
   expect(await readFile(cfg(), "utf8")).toContain("maxPlayers = 40;")
   expect(await readFile(`${cfg()}.bak`, "utf8")).toContain("maxPlayers = 60;")
-  const text = await frame(t)
   expect(text).toContain("SAVED")
   expect(text).toMatch(/maxPlayers\s+40/)
 })
@@ -99,21 +96,20 @@ test("rcon settings: one table, password typed hidden", async () => {
   expect(text).toContain("2305")
   expect(text).not.toContain("secret")
   await t.mockInput.pressEnter() // RConPassword
-  await tick(20)
+  await frame(t, "EDIT RCONPASSWORD")
   await t.mockInput.typeText("n3wpass")
   text = await frame(t)
   expect(text).toContain("•••••••")
   expect(text).not.toContain("n3wpass")
   await t.mockInput.pressEnter()
-  await tick(80)
+  await frame(t, "SAVED")
   expect(await readFile(be(), "utf8")).toBe("RConPassword n3wpass\nRConPort 2305\nRestrictRCon 1\n")
   await t.mockInput.pressEscape()
-  await tick(30)
-  expect(await frame(t)).toContain("Server settings") // back in the main menu
+  expect(await frame(t, "Server settings")).toContain("Server settings") // back in the main menu
 })
 
 test("a missing file says which one", async () => {
   await rm(be())
   const t = await open(setup(), "RCON settings")
-  expect(await frame(t)).toContain("Config not found")
+  expect(await frame(t, "Config not found")).toContain("Config not found")
 })

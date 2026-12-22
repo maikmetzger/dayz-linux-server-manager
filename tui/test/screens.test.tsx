@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { App } from "../src/app/App"
-import { fakeApp, instance, tick, type FakeApp } from "./fakes"
+import { fakeApp, instance, tick, type FakeApp, settledFrame } from "./fakes"
 
 type Setup = Awaited<ReturnType<typeof testRender>>
 let current: Setup | undefined
@@ -16,9 +16,7 @@ async function start(app: FakeApp, width = 90, height = 30) {
 }
 
 async function frame(t: Setup) {
-  await tick(20)
-  await t.renderOnce()
-  return t.captureCharFrame()
+  return settledFrame(t, 20)
 }
 
 function twoInstances() {
