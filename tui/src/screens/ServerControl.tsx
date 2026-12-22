@@ -15,8 +15,9 @@ import { useOverlay } from "../ui/overlay"
 import { theme } from "../ui/theme"
 
 const MENU_WIDTH = 30
-const WARN_MESSAGE = "[ADMIN] Server shutting down in 30 seconds!"
-const WARN_PAUSE_MS = 5000 // the Bash screen waits 5 s after the warning before the shutdown
+const WARN_SECONDS = 30 // as the Bash screen: the warning names the real delay
+const WARN_MESSAGE = `[ADMIN] Server shutting down in ${WARN_SECONDS} seconds!`
+const WARN_PAUSE_MS = WARN_SECONDS * 1000
 const MONITOR_SECONDS = "5" // length of the performance sample
 
 const ITEMS: MenuItem[] = [
@@ -29,7 +30,7 @@ const ITEMS: MenuItem[] = [
 ]
 
 const DESCRIPTIONS: Record<string, string> = {
-  shutdown: "Stops the DayZ process; the container keeps running. Players can get a 30 second warning first.",
+  shutdown: `Stops the DayZ process and with it the container (Docker restarts it only after a crash). Players can get a ${WARN_SECONDS} second warning first.`,
   lock: "No new connections; players already on the server stay.",
   unlock: "Allows new connections again.",
   monitor: "Samples the server's performance for 5 seconds (FPS, memory, players).",
@@ -73,13 +74,13 @@ export function ServerControl(props: { instance: Instance; onBack: () => void; p
 
   async function shutdown() {
     const sure = await overlay.confirm("Shutdown server",
-      "This will disconnect all players and stop the DayZ process. The container will remain running.", "Shutdown")
+      "This will disconnect all players and stop the DayZ process. The container stops with it; start the server again from the main menu.", "Shutdown")
     if (!sure) return
     if (await overlay.confirm("Warn players", "Warn players before shutdown?", "Warn", true)) {
       const warned = await run("warning players", "say", ["--message", WARN_MESSAGE])
       if (!warned) return
       overlay.toast("Notice", "Warning sent to players")
-      setBusy("waiting")
+      setBusy(`shutdown in ${WARN_SECONDS} s`)
       await new Promise((resolve) => setTimeout(resolve, props.pauseMs ?? WARN_PAUSE_MS))
       setBusy("")
     }
