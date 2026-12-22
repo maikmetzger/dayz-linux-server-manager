@@ -110,6 +110,17 @@ env_quote() {
     printf "\"%s\"" "$s"
 }
 
+# Random password of LEN letters and digits (default 20): safe in serverDZ.cfg
+# quotes, in BEServer_x64.cfg (no spaces) and on any keyboard
+# Usage: pass=$(random_secret [LEN])
+random_secret() {
+    local len="${1:-20}" out=""
+    while [[ ${#out} -lt ${len} ]]; do
+        out+="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
+    done
+    printf '%s' "${out:0:${len}}"
+}
+
 # Write content to a file, creating parent directories
 # Usage: write_file "/path/to/file" "content"
 write_file() {

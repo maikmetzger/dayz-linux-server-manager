@@ -74,6 +74,9 @@ manager_base_args() {
         -e "DAYZ_SERVER_IMAGE=${DAYZ_SERVER_IMAGE}")
 }
 
+# More docker run options for the next run_manager call (cmd_install)
+MANAGER_EXTRA_ARGS=()
+
 # Run a manager command as the host user (files it writes belong to them)
 # Usage: run_manager TTY(0|1) COMMAND [ARGS...]
 run_manager() {
@@ -81,6 +84,7 @@ run_manager() {
     local -a args=()
     manager_base_args "${tty}"
     args+=(--user "${PUID}:${PGID}" --group-add "$(stat -c %g "$(docker_socket_path)")")
+    args+=("${MANAGER_EXTRA_ARGS[@]}")
     "${DOCKER_ARR[@]}" "${args[@]}" "${DAYZ_MANAGER_IMAGE}" "$@"
 }
 
@@ -147,7 +151,17 @@ cmd_start() {
     run_manager 1 "${1:-tui}"
 }
 
-cmd_install() { prepare; run_manager 1 install "$@"; }
+# Passwords travel as environment variables named on the command line
+# (-e NAME), never as values: those would show up in ps and docker inspect
+cmd_install() {
+    prepare
+    local -a env_args=() name
+    for name in DAYZ_STEAM_PASS DAYZ_ADMIN_PASS DAYZ_RCON_PASS; do
+        [[ -z "${!name:-}" ]] || env_args+=(-e "${name}")
+    done
+    MANAGER_EXTRA_ARGS=("${env_args[@]}")
+    run_manager 1 install "$@"
+}
 
 cmd_migrate() {
     [[ -d "${LEGACY_ROOT}" ]] || die "No folder ${LEGACY_ROOT} to migrate from."

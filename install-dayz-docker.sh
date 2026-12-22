@@ -60,6 +60,18 @@ prompt_secret() {
     echo "${ans:-$def}"
 }
 
+# Passwords the installer generated (Enter on the prompt, no CLI value) are
+# shown once, so the owner can use RCON tools and #login in game.
+GENERATED_ADMIN_PASS=""
+GENERATED_RCON_PASS=""
+show_generated_secrets() {
+    [[ -n "${GENERATED_ADMIN_PASS}${GENERATED_RCON_PASS}" ]] || return 0
+    info ""
+    info "Generated passwords (shown once; change them in the manager: Admin tools, Passwords):"
+    [[ -z "${GENERATED_ADMIN_PASS}" ]] || info "  DayZ admin (#login): ${GENERATED_ADMIN_PASS}"
+    [[ -z "${GENERATED_RCON_PASS}" ]] || info "  RCON:                ${GENERATED_RCON_PASS}"
+}
+
 prompt_yn() {
     local msg="$1" def="$2"
     local prompt
@@ -420,9 +432,17 @@ create_instance() {
 
     # The TUI and the CLI both collect the admin password into CLI_ADMIN_PASS;
     # only ask when nothing was provided.
+    # Defaults are random: a guessable RCON password lets anyone who reaches
+    # the RCON port kick, ban and read player IPs.
     local admin_pw="${CLI_ADMIN_PASS:-}"
-    [[ -n "${admin_pw}" ]] || admin_pw="$(prompt_secret "Set passwordAdmin for serverDZ.cfg" "CHANGEME_ADMIN_PASSWORD")"
-    [[ -n "${rcon_pass}" ]] || rcon_pass="CHANGEME_RCON_$(date +%s)"
+    if [[ -z "${admin_pw}" ]]; then
+        GENERATED_ADMIN_PASS="$(random_secret)"
+        admin_pw="$(prompt_secret "Set passwordAdmin for serverDZ.cfg (Enter keeps a random one)" "${GENERATED_ADMIN_PASS}")"
+    fi
+    if [[ -z "${rcon_pass}" ]]; then
+        GENERATED_RCON_PASS="$(random_secret)"
+        rcon_pass="${GENERATED_RCON_PASS}"
+    fi
 
     write_server_configs "${inst_dir}" "${name}" "${dz_port}" "${query_port}" "${admin_pw}" "${rcon_pass}"
     write_env_file "${inst_dir}" "${name}" "${dz_port}" "${query_port}" "${extra_params}" "${sync_on_start}" "${update_on_start}"
@@ -488,9 +508,12 @@ USAGE:
 
 REQUIRED OPTIONS (CLI mode):
   --steam-user <user>     Steam account username
-  --steam-pass <pass>     Steam account password
-  --admin-pass <pass>     Server admin password
-  --rcon-pass <pass>      RCON password (default: random)
+  --steam-pass <pass>     Steam account password (or DAYZ_STEAM_PASS, preferred)
+  --admin-pass <pass>     Server admin password (or DAYZ_ADMIN_PASS, preferred)
+  --rcon-pass <pass>      RCON password (or DAYZ_RCON_PASS; default: random)
+
+  Passwords given as options show up in ps and the shell history; set the
+  DAYZ_*_PASS variables instead.
 
 OPTIONAL OPTIONS:
   --name <name>           Instance name (default: server1)
@@ -507,14 +530,18 @@ OPTIONAL OPTIONS:
 EOF
 }
 
+warn_secret_arg() {
+    warn "$1 puts the password on the command line (visible in ps and the shell history); prefer DAYZ_STEAM_PASS, DAYZ_ADMIN_PASS, DAYZ_RCON_PASS"
+}
+
 parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -h|--help) show_usage; exit 0 ;;
             --steam-user) CLI_STEAM_USER="$2"; shift 2 ;;
-            --steam-pass) CLI_STEAM_PASS="$2"; shift 2 ;;
-            --admin-pass) CLI_ADMIN_PASS="$2"; shift 2 ;;
-            --rcon-pass) CLI_RCON_PASS="$2"; shift 2 ;;
+            --steam-pass) CLI_STEAM_PASS="$2"; warn_secret_arg "--steam-pass"; shift 2 ;;
+            --admin-pass) CLI_ADMIN_PASS="$2"; warn_secret_arg "--admin-pass"; shift 2 ;;
+            --rcon-pass) CLI_RCON_PASS="$2"; warn_secret_arg "--rcon-pass"; shift 2 ;;
             --name) CLI_NAME="$2"; shift 2 ;;
             --dir) die "--dir is no longer supported: every instance lives in the volume as <name>." ;;
             --port) CLI_PORT="$2"; shift 2 ;;
@@ -529,6 +556,12 @@ parse_args() {
             *) die "Unknown option: $1. Use --help for usage." ;;
         esac
     done
+
+    # Secrets from the environment keep them out of ps and shell history
+    # (dayz-manager install passes these names through, not their values)
+    CLI_STEAM_PASS="${CLI_STEAM_PASS:-${DAYZ_STEAM_PASS:-}}"
+    CLI_ADMIN_PASS="${CLI_ADMIN_PASS:-${DAYZ_ADMIN_PASS:-}}"
+    CLI_RCON_PASS="${CLI_RCON_PASS:-${DAYZ_RCON_PASS:-}}"
 
     if [[ -n "${CLI_STEAM_USER}" || -n "${CLI_STEAM_PASS}" || -n "${CLI_ADMIN_PASS}" || 
           -n "${CLI_NAME}" || -n "${CLI_PORT}" ]]; then
@@ -564,7 +597,7 @@ run_cli_mode() {
     local use_host_net="${CLI_HOST_NET}"
     local steam_user="${CLI_STEAM_USER}"
     local steam_pass="${CLI_STEAM_PASS}"
-    local rcon_pass="${CLI_RCON_PASS:-CHANGEME_RCON_$(date +%s)}"
+    local rcon_pass="${CLI_RCON_PASS:-}"   # empty: create_instance picks a random one
     local extra_params="${CLI_EXTRA_PARAMS:-}"
     local sync_on_start="${CLI_SYNC_ON_START}"
     local update_on_start="${CLI_UPDATE_ON_START}"
@@ -610,6 +643,7 @@ run_cli_mode() {
     ok "CLI install complete!"
     info "Instance directory: ${inst_dir}"
     info "Container name: dayz-${name}"
+    show_generated_secrets
     
     # Ban expiry daemon now runs inside the container (no host timer needed)
     ok "Ban expiry daemon will run inside container (checks every minute)"
@@ -712,13 +746,18 @@ tui_create_instance() {
         steam_pass=$(read_secret "Steam Password" "" "Steam Credentials")
     fi
     
-    local admin_pass
-    admin_pass=$(read_secret "DayZ Admin Password" "changeme$(date +%s)" "Security")
+    # Enter keeps a random password (shown once at the end of the install)
+    local admin_pass admin_default rcon_default
+    admin_default="$(random_secret)"
+    admin_pass=$(read_secret "DayZ Admin Password (Enter = random)" "${admin_default}" "Security")
     [[ -z "$admin_pass" ]] && return
+    [[ "${admin_pass}" != "${admin_default}" ]] || GENERATED_ADMIN_PASS="${admin_default}"
     
     local rcon_pass
-    rcon_pass=$(read_secret "RCON Password" "rcon$(date +%s | tail -c 4)" "Security")
+    rcon_default="$(random_secret)"
+    rcon_pass=$(read_secret "RCON Password (Enter = random)" "${rcon_default}" "Security")
     [[ -z "$rcon_pass" ]] && return
+    [[ "${rcon_pass}" != "${rcon_default}" ]] || GENERATED_RCON_PASS="${rcon_default}"
     
     CLI_NAME="$name"
     CLI_HOST_NET="$use_host_net"
@@ -865,4 +904,7 @@ main() {
     main_tui
 }
 
-main "$@"
+# Sourced by the tests for its functions; executed it runs the installer
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi
