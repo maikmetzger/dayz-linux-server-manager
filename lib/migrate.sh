@@ -164,7 +164,9 @@ migrate_instance() {
     migrate_check_space "${legacy_dir}/data" "$(servers_root)" || return 1
     migrate_stop_container "${m_container}" || { warn "Could not stop ${m_container}."; return 1; }
     info "Copying data of '${m_name}' ..."
-    if ! migrate_copy_instance "${legacy_dir}" "${target}" || ! migrate_verify "${legacy_dir}" "${target}"; then
+    # the Steam login moves after the check: it adds a file the old data/ lacks
+    if ! migrate_copy_instance "${legacy_dir}" "${target}" || ! migrate_verify "${legacy_dir}" "${target}" \
+        || ! move_steam_credentials "${target}" "${m_owner}"; then
         warn "Copy of '${m_name}' failed or differs; removing the partial copy."
         rm -rf -- "${target}"
         [[ "${m_was_running}" == "1" ]] && warn "${m_container} was stopped. Start it on the host: cd '$(migrate_host_path "${legacy_dir}")' && docker compose up -d"

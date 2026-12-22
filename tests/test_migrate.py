@@ -61,6 +61,7 @@ class MigrateTest(unittest.TestCase):
             'migrate_read_instance "$legacy_dir"; target="$(servers_root)/$m_name"; '
             'migrate_copy_instance "$legacy_dir" "$target"; '
             'migrate_verify "$legacy_dir" "$target" && echo VERIFIED; '
+            'move_steam_credentials "$target" "$m_owner"; '
             'migrate_mark_legacy "$legacy_dir" "$target"; echo "$m_name $m_host_net $m_port $m_query"',
             LEGACY=self.old, **self.env)
 
@@ -100,6 +101,40 @@ class MigrateTest(unittest.TestCase):
         self.assertIn('LAYOUT=volume\n', marker)
         self.assertIn('MIGRATED_FROM=/home/me/servers/dayz-alpha\n', marker)
         self.assertTrue(os.path.isfile(os.path.join(new, '.env')))
+
+    def test_steam_login_moves_from_env_into_steam_env(self):
+        """Audit H3: the new compose file does not pass STEAM_* from .env."""
+        with open(os.path.join(self.old, '.env'), 'a', encoding='utf-8') as f:
+            f.write('STEAM_USER=steamer\nSTEAM_PASS="pa$$ss word"\n')
+        result = self.run_copy()
+        self.assertIn('VERIFIED', result.stdout, result.stderr)
+        new = os.path.join(self.servers, 'alpha')
+        steam_env = os.path.join(new, 'data', 'config', '.steam.env')
+        self.assertEqual(os.stat(steam_env).st_mode & 0o777, 0o600)
+        got = bash('dotenv_get "$F" STEAM_USER; echo; dotenv_get "$F" STEAM_PASS', F=steam_env, **self.env)
+        self.assertEqual(got.stdout, 'steamer\npa$ss word')
+        with open(os.path.join(new, '.env'), encoding='utf-8') as f:
+            self.assertNotIn('STEAM_', f.read())
+        with open(os.path.join(self.old, '.env'), encoding='utf-8') as f:
+            self.assertIn('STEAM_PASS', f.read())  # the backup stays untouched
+
+    def test_already_migrated_instances_are_upgraded(self):
+        target = os.path.join(self.servers, 'beta')
+        write(os.path.join(target, '.env'), 'PUID=1\nSTEAM_USER=u\nSTEAM_PASS=p\n', 0o600)
+        result = bash('upgrade_steam_credentials "$R"; upgrade_steam_credentials "$R"', R=self.servers, **self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(os.path.join(target, '.env'), encoding='utf-8') as f:
+            self.assertEqual(f.read(), 'PUID=1\n')
+        with open(os.path.join(target, 'data', 'config', '.steam.env'), encoding='utf-8') as f:
+            self.assertEqual(f.read(), 'STEAM_USER="u"\nSTEAM_PASS="p"\n')
+
+    def test_existing_steam_env_wins(self):
+        with open(os.path.join(self.old, '.env'), 'a', encoding='utf-8') as f:
+            f.write('STEAM_USER=old\nSTEAM_PASS=old\n')
+        write(os.path.join(self.old, 'data', 'config', '.steam.env'), 'STEAM_USER="new"\nSTEAM_PASS="new"\n', 0o600)
+        self.run_copy()
+        with open(os.path.join(self.servers, 'alpha', 'data', 'config', '.steam.env'), encoding='utf-8') as f:
+            self.assertEqual(f.read(), 'STEAM_USER="new"\nSTEAM_PASS="new"\n')
 
     def test_old_folder_stays_but_is_no_longer_listed(self):
         self.run_copy()

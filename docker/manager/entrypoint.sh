@@ -31,6 +31,12 @@ seed_manager_data() {
         || cp "${SCRIPT_DIR}/data/workshop_rules.json" "${data_dir}/workshop_rules.json"
 }
 
+# Fixes for instances written by older versions (healthcheck, Steam login)
+upgrade_instance_files() {
+    upgrade_compose_files
+    upgrade_steam_credentials
+}
+
 # Print "GAME_PORT QUERY_PORT" from an instance marker
 print_ports() {
     local name="$1"
@@ -45,8 +51,8 @@ main() {
     local cmd="${1:-tui}"
     [[ $# -gt 0 ]] && shift
     case "${cmd}" in
-        tui)     seed_manager_data; upgrade_compose_files; exec bash "${SCRIPT_DIR}/server-manager.sh" ;;
-        preview) seed_manager_data; upgrade_compose_files; cd "${SCRIPT_DIR}/tui" && exec bun src/main.tsx ;;
+        tui)     seed_manager_data; upgrade_instance_files; exec bash "${SCRIPT_DIR}/server-manager.sh" ;;
+        preview) seed_manager_data; upgrade_instance_files; cd "${SCRIPT_DIR}/tui" && exec bun src/main.tsx ;;
         install) seed_manager_data; exec bash "${SCRIPT_DIR}/install-dayz-docker.sh" "$@" ;;
         migrate) source "${SCRIPT_DIR}/lib/migrate.sh"; migrate_all "/legacy" ;;
         export)  source "${SCRIPT_DIR}/lib/transfer.sh"; transfer_export "$@" ;;

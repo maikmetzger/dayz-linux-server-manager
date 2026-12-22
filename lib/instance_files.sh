@@ -124,6 +124,42 @@ upgrade_compose_files() {
     return 0
 }
 
+# Old instances kept STEAM_USER/STEAM_PASS in .env, which the volume compose
+# file no longer passes to the server: mod downloads fell back to anonymous
+# and failed. Move them into data/config/.steam.env (0600), where run.sh
+# reads them, and out of .env. An existing .steam.env wins.
+# Usage: move_steam_credentials TARGET OWNER
+move_steam_credentials() {
+    local target="$1" owner="$2" user pass steam_env
+    steam_env="${target}/data/config/.steam.env"
+    user="$(dotenv_get "${target}/.env" STEAM_USER || true)"
+    pass="$(dotenv_get "${target}/.env" STEAM_PASS || true)"
+    [[ -n "${user}${pass}" ]] || return 0
+    if [[ ! -f "${steam_env}" && -n "${user}" && "${user}" != "anonymous" ]]; then
+        mkdir -p "${target}/data/config" || return 1
+        ( umask 077; printf 'STEAM_USER=%s\nSTEAM_PASS=%s\n' "$(env_quote "${user}")" "$(env_quote "${pass}")" > "${steam_env}" ) \
+            || return 1
+        chown "${owner}" "${steam_env}" || return 1
+        info "Steam login moved into data/config/.steam.env"
+    fi
+    sed -i '/^STEAM_USER=/d; /^STEAM_PASS=/d' "${target}/.env"
+}
+
+# Instances migrated before the fix above still have the login in .env:
+# move it for every instance this user owns (manager start, idempotent).
+# Usage: upgrade_steam_credentials [ROOT]
+upgrade_steam_credentials() {
+    local root="${1:-$(servers_root)}" env_file dir
+    for env_file in "${root}"/*/.env; do
+        [[ -f "${env_file}" && -O "${env_file}" ]] || continue
+        grep -qE '^STEAM_(USER|PASS)=' "${env_file}" || continue
+        dir="$(dirname "${env_file}")"
+        move_steam_credentials "${dir}" "$(id -u):$(id -g)" \
+            || warn "Cannot move the Steam login of ${dir} out of .env"
+    done
+    return 0
+}
+
 # Usage: write_compose_file INSTANCE_DIR NAME yes|no GAME_PORT
 write_compose_file() {
     local inst_dir="$1" name="$2" use_host_net="$3" dz_port="$4"
