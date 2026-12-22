@@ -67,7 +67,9 @@ export function Loot(props: { instance: Instance; onBack: () => void }) {
   return (
     <box flexDirection="column" flexGrow={1}>
       <Header instance={inst.name} title="Loot economy" status={statusLabel(app.store.statusOf(inst))} />
-      <Show when={!editing()} fallback={<TypesEditor path={editing()!} onBack={() => setEditing(undefined)} />}>
+      <Show when={!editing()} fallback={
+        <Show when={editing()} keyed>{(path) => <TypesEditor path={path} onBack={() => setEditing(undefined)} />}</Show>
+      }>
         <box flexDirection="column" flexGrow={1} padding={1}>
           <Panel title="Economy files" hint={files.loading ? "searching..." : `${files()?.length ?? 0} files`} flexShrink={1}>
             <Menu state={menu} />

@@ -1,10 +1,9 @@
-// Main menu of one instance. Start, stop and restart run here without
-// blocking the screen; the other entries open the classic Bash screens.
+// Main menu of one instance. Start, stop, restart, shell and update run here
+// without blocking the screen; the other entries open their screens.
 // Tall terminals get dashboard cards (CPU, memory, uptime, mods) on the right.
 import { createMemo, createSignal, For, onMount, Show } from "solid-js"
 import { isRunning, statusLabel, type ComposeAction } from "../domain/docker"
 import type { Instance } from "../domain/instances"
-import type { LegacyAction } from "../domain/legacy"
 import { useApp, type InstanceDetails } from "../app/context"
 import type { InstanceScreen } from "../app/App"
 import { useRoomy } from "../ui/Edge"
@@ -22,25 +21,22 @@ import { errorText } from "../app/errors"
 
 const MENU_WIDTH = 34 // columns: longest label plus tag
 const SIDE_SPACE = 3 // columns: screen padding left and right, gap after the menu
-const CLASSIC = "classic"
 
 const COMPOSE_ACTIONS: ComposeAction[] = ["start", "stop", "restart"]
-/** Entries with a native screen; every other id is a classic Bash screen. */
-const NATIVE: InstanceScreen[] = ["mods", "logs", "control", "wipe", "console", "admin", "settings", "rcon-settings", "mod-configs", "loot"]
+/** Entries that open a screen of their own (the rest are actions run from here). */
+const NATIVE: InstanceScreen[] = ["mods", "logs", "control", "wipe", "console", "admin", "settings", "rcon-settings", "mod-configs", "loot", "workshop"]
 
-/** Menu entries; the ids of classic entries are the action keys of server-manager.sh. */
+/** Menu entries; the ids are the action keys of run_main_action in server-manager.sh. */
 export function mainMenuItems(details: InstanceDetails | undefined): MenuItem[] {
-  const classic = (id: LegacyAction, label: string, tag = CLASSIC, tagColor?: string): MenuItem =>
-    ({ id, label, tag, tagColor })
   const mods = details?.mods
-  const modTag = mods?.needsSync ? "sync needed" : mods?.updateCount ? `${mods.updateCount} updates` : CLASSIC
+  const modTag = mods?.needsSync ? "sync needed" : mods?.updateCount ? `${mods.updateCount} updates` : undefined
   return [
     { id: "start", label: "Start server" },
     { id: "stop", label: "Stop server" },
     { id: "restart", label: "Restart server" },
     separator("s1"),
-    { id: "mods", label: "Mod Manager", tag: modTag === CLASSIC ? undefined : modTag, tagColor: theme.warn },
-    classic("workshop", "Workshop"),
+    { id: "mods", label: "Mod Manager", tag: modTag, tagColor: theme.warn },
+    { id: "workshop", label: "Workshop" },
     { id: "wipe", label: "Wipe server data" },
     separator("s2"),
     { id: "loot", label: "Loot economy" },
@@ -130,18 +126,12 @@ export function MainMenu(props: { instance: Instance; onBack: () => void; onOpen
     else await overlay.alert("Update failed", store.logOf(inst).slice(-6).join("\n") || "No output.", "error")
   }
 
-  async function openClassic(action: LegacyAction) {
-    await app.openLegacy(action, inst)
-    await Promise.all([loadDetails(), store.refreshStatuses()])
-  }
-
   const menu = createMenuState(items, (item) => {
     if (item.id === "back") return props.onBack()
     if (NATIVE.includes(item.id as InstanceScreen)) return props.onOpen(item.id as InstanceScreen)
     if (COMPOSE_ACTIONS.includes(item.id as ComposeAction)) return void runCompose(item.id as ComposeAction)
     if (item.id === "shell") return void openShell()
     if (item.id === "update") return void updateServer()
-    void openClassic(item.id as LegacyAction)
   })
 
   useKeys((key) => {

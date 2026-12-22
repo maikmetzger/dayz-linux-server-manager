@@ -111,6 +111,21 @@ export class ModService {
     return true
   }
 
+  /** Adds several mods as client mods (Workshop browser): `top` ids go to the start of the
+   *  load order (frameworks), the rest is appended; listed ones are skipped. Returns the added ids. */
+  async addMany(ids: string[], top: string[] = []): Promise<string[]> {
+    const text = await this.files.read()
+    const fresh = [...new Set(ids)].filter((id) => !isListed(text, id))
+    if (fresh.length === 0) return []
+    const first = fresh.filter((id) => top.includes(id))
+    const rest = fresh.filter((id) => !top.includes(id))
+    await this.change((t) => {
+      const mods = first.length ? `${first.join("\n")}\n${t.mods}` : t.mods
+      return { mods: rest.reduce(addId, mods), server: t.server }
+    })
+    return fresh
+  }
+
   /** Enabled mod that needs `id`, so it must not be removed. */
   blockerOf(id: string, rows: ModRow[]): ModRow | undefined {
     const enabled = rows.filter((r) => r.type !== "disabled").map((r) => r.id)

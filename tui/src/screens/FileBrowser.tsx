@@ -206,9 +206,14 @@ export function FileBrowser(props: FileBrowserProps) {
   ]
 
   return (
+    // keyed: the pane keeps its own path while it closes (viewing() is already undefined then)
     <Show when={!viewing()} fallback={
-      <LogPane title={basename(viewing()!)} command={fileTailCommand(viewing()!)} emptyText="The file is empty."
-        extraKeys={[{ key: "esc", label: "files" }]} />
+      <Show when={viewing()} keyed>
+        {(path) => (
+          <LogPane title={basename(path)} command={fileTailCommand(path)} emptyText="The file is empty."
+            extraKeys={[{ key: "esc", label: "files" }]} />
+        )}
+      </Show>
     }>
       <box flexDirection="column" flexGrow={1}>
         <box flexDirection="column" flexGrow={1} padding={1}>

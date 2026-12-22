@@ -101,7 +101,7 @@ test("failed compose opens an error dialog with the output", async () => {
   expect(text).toContain("port is already allocated")
 })
 
-test("classic entries open the Bash screen for this instance", async () => {
+test("every main menu entry has a native screen: none opens the Bash TUI", async () => {
   const app = twoInstances()
   const t = await start(app)
   await t.mockInput.pressEnter()
@@ -109,7 +109,9 @@ test("classic entries open the Bash screen for this instance", async () => {
   for (let i = 0; i < 4; i++) await t.mockInput.pressArrow("down")
   await t.mockInput.pressEnter()
   await tick(20)
-  expect(app.legacy).toEqual([{ action: "workshop", instance: "alpha" }])
+  expect(app.legacy).toEqual([])
+  expect(await frame(t)).toContain("STEAM WORKSHOP")
+  expect(await frame(t)).not.toContain("classic")
 })
 
 test("i opens the installer, Esc goes back, q quits", async () => {
@@ -152,7 +154,7 @@ test("the mouse points at menu entries and clicks them", async () => {
   expect(await frame(t)).toMatch(/›\s+Workshop/)
   await t.mockMouse.click(workshop.x, workshop.y)
   await tick(20)
-  expect(app.legacy).toEqual([{ action: "workshop", instance: "alpha" }])
+  expect(await frame(t)).toContain("STEAM WORKSHOP")
 })
 
 test("a click on a key chip works like the key", async () => {

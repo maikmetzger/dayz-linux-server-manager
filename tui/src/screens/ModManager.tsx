@@ -1,10 +1,9 @@
 // Mod Manager of one instance: load order, client/server type, add, remove,
-// sync into the container. Port of mod_manager in server-manager.sh; the
-// mod details and CE file dialogs still open the classic screens.
+// sync into the container. Port of mod_manager in server-manager.sh; mod
+// details are ModDetails, the CE file dialogs still open the classic screens.
 import { createSignal, For, onMount, Show } from "solid-js"
 import { isRunning, statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"
-import { MOD_INFO_ADD } from "../domain/legacy"
 import type { ModType } from "../domain/mods"
 import { syncText, type ModListState, type ModRow } from "../domain/modservice"
 import { useApp } from "../app/context"
@@ -15,6 +14,7 @@ import { Table, type Cell, type Column } from "../ui/Table"
 import { useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
 import { SCROLLBAR, theme } from "../ui/theme"
+import { ModDetails } from "./ModDetails"
 
 const OUTPUT_LINES = 200 // kept lines of sync output, older ones scroll away
 const WORKSHOP_ID = /^\d+$/
@@ -71,6 +71,8 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
   const [selected, setSelected] = createSignal(0)
   const [loading, setLoading] = createSignal(true)
   const [busy, setBusy] = createSignal("")
+  /** Steam details shown instead of the list; adding: Enter there adds the mod. */
+  const [details, setDetails] = createSignal<{ id: string; adding: boolean }>()
   const [output, setOutput] = createSignal<string[]>([])
 
   const rows = () => state().rows
@@ -137,8 +139,12 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
       await overlay.alert("Already listed", `Mod already in list: ${listed.name}`)
       return
     }
-    // The classic details screen shows the Steam page and answers "add" with MOD_INFO_ADD.
-    if ((await app.openLegacy("mod-info", inst, modId)) !== MOD_INFO_ADD) return
+    // the details show the Steam page first; Enter there adds the mod
+    setDetails({ id: modId, adding: true })
+  }
+
+  async function addListed(modId: string) {
+    setDetails(undefined)
     if (await service.add(modId)) {
       await reload(modId)
       await lookupNames()
@@ -186,9 +192,8 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
     await reload(current()?.id)
   }
 
-  async function info(row: ModRow) {
-    await app.openLegacy("mod-info", inst, row.id)
-    await reload(row.id)
+  function info(row: ModRow) {
+    setDetails({ id: row.id, adding: false })
   }
 
   async function back() {
@@ -202,12 +207,13 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
       case "u": case "+": void guarded("move", () => move(row, "up")); return true
       case "d": case "-": void guarded("move", () => move(row, "down")); return true
       case "r": case "delete": void guarded("remove", () => remove(row)); return true
-      case "space": case "i": void guarded("info", () => info(row)); return true
+      case "space": case "i": info(row); return true
     }
     return false
   }
 
   useKeys((key) => {
+    if (details()) return
     const count = rows().length
     if (key.name === "up" && count) return void setSelected((s) => (s - 1 + count) % count)
     if (key.name === "down" && count) return void setSelected((s) => (s + 1) % count)
@@ -221,9 +227,8 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
   })
 
   const enabledCount = () => rows().filter((r) => r.type !== "disabled").length
-  return (
-    <box flexDirection="column" flexGrow={1}>
-      <Header title="Mod Manager" instance={inst.name} status={status()} needsSync={state().dirty} busy={busy() || undefined} />
+  const list = () => (
+    <>
       <box flexDirection="column" flexGrow={1} padding={1} gap={1}>
         <Panel title="Mods" hint={`${enabledCount()} enabled · ${rows().length} listed`} flexShrink={1}>
           <Table columns={COLUMNS} rows={rows().map(modCells)} selected={rows().length ? selected() : undefined} shrink
@@ -265,6 +270,21 @@ export function ModManager(props: { instance: Instance; onBack: () => void }) {
         { key: "space", label: "info" },
         { key: "q", label: "back" },
       ]} />
+    </>
+  )
+  return (
+    <box flexDirection="column" flexGrow={1}>
+      <Header title="Mod Manager" instance={inst.name} status={status()} needsSync={state().dirty} busy={busy() || undefined} />
+      <Show when={details()} keyed fallback={list()}>
+        {(shown) => {
+          const listed = rows().find((r) => r.id === shown.id)
+          return (
+            <ModDetails id={shown.id} listedAs={listed ? TYPE_LABEL[listed.type] : undefined}
+              onAdd={shown.adding ? () => void guarded("add", () => addListed(shown.id)) : undefined}
+              onBack={() => setDetails(undefined)} />
+          )
+        }}
+      </Show>
     </box>
   )
 }

@@ -26,7 +26,7 @@ exports[`main menu snapshot with sync flag and server name 1`] = `
      Restart server                   NAME     Alpha PvE                                  
                                       PORTS    2302/27016  host network                   
      Mod Manager     sync needed      MODS     4 enabled · 0 listed                       
-     Workshop            classic                                                          
+     Workshop                                                                             
      Wipe server data                                                                     
                                      ■ OUTPUT                                             
      Loot economy                                                                         

@@ -2,15 +2,10 @@
 // terminal over (suspend), bash runs one screen, then the renderer takes it back.
 import { join } from "node:path"
 
-/** Action keys of run_main_action in server-manager.sh, "install" for the installer
- *  and the Mod Manager steps of run_mod_action (they take a mod ID). */
-export type LegacyAction =
-  | "workshop" | "wipe" | "loot" | "settings" | "rcon-settings" | "control"
-  | "mod-configs" | "admin" | "console" | "logs" | "shell" | "update" | "install"
-  | "ce-link" | "ce-cleanup" | "mod-info" | "modular-loot"
-
-/** Exit code of "mod-info" when the user chose to add the mod (_view_mod_details). */
-export const MOD_INFO_ADD = 10
+/** Bash screens the new UI still opens: "install" for the installer and steps of
+ *  run_mod_action in server-manager.sh (ce-cleanup takes a mod ID). Every main menu
+ *  entry has a native screen; run_main_action stays for `--action` from the shell. */
+export type LegacyAction = "install" | "ce-link" | "ce-cleanup" | "modular-loot"
 
 export interface TerminalOwner {
   suspend(): Promise<void>

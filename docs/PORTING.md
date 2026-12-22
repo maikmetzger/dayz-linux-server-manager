@@ -275,7 +275,10 @@ Learned on the way:
    `screens/ServerControl.tsx` (shutdown with warning, lock, unlock, monitor) over `domain/rcon.ts`, which
    runs `lib/be_rcon.py` in the server container with the passwords in the environment. Player list:
    `screens/PlayersPane.tsx` in `screens/AdminTools.tsx` (refreshes every 15 s), logic in `domain/players.ts`
-4. [ ] Workshop browser
+4. [x] Workshop browser: `screens/Workshop.tsx` over `domain/workshop.ts` (`lib/workshop_search.py`):
+   search by title or author, sort, pages, STATE from mods.txt and `workshop_rules.json`; Enter adds the
+   mod with the dependency chain, frameworks on top when wanted (`ModService.addMany`). `screens/ModDetails.tsx`
+   (metadata, paged description) replaces the classic mod-info screen, also in the Mod Manager
 5. [x] Server settings and RCON settings: `screens/Settings.tsx` over `domain/settings.ts`
    (field tables in `domain/settingsFields.ts`, kept in step with `lib/config.sh` by
    `test/settings-parity.test.ts`). Each value is checked against its rule and written on its own

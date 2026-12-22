@@ -6,7 +6,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { testRender } from "@opentui/solid"
 import { App } from "../src/app/App"
-import { MOD_INFO_ADD } from "../src/domain/legacy"
 import { fakeApp, instance, tick, type FakeApp } from "./fakes"
 
 type Setup = Awaited<ReturnType<typeof testRender>>
@@ -70,6 +69,17 @@ async function frame(t: Setup) {
   return t.captureCharFrame()
 }
 
+/** workshop_search.py --details answers with these mods. */
+function steamKnows(app: FakeApp, ...mods: { id: string; name: string }[]) {
+  app.runner.answer = (cmd) => {
+    if (!cmd[1]?.endsWith("workshop_search.py")) return undefined
+    const wanted = cmd[cmd.indexOf("--details") + 1]
+    const found = mods.filter((m) => m.id === wanted).map((m) => ({ ...m, author: "Someone", size: "1.0 MB",
+      subscribers_f: "1.234", updated: 1735689600, created: 1704067200, description_clean: `About ${m.name}`, dependencies: [] }))
+    return { code: 0, stdout: JSON.stringify(found), stderr: "" }
+  }
+}
+
 const modsTxt = () => readFile(join(dir, "data", "config", "mods.txt"), "utf8")
 const serverTxt = () => readFile(join(dir, "data", "config", "servermods.txt"), "utf8")
 const exists = (path: string) => Bun.file(join(dir, path)).exists()
@@ -121,9 +131,9 @@ test("d and u move the mod and the selection follows", async () => {
   expect(await exists("data/config/.needs_sync")).toBe(true)
 })
 
-test("a asks for an ID, shows the classic details and adds the mod", async () => {
+test("a asks for an ID, shows the Steam details and Enter adds the mod", async () => {
   const app = setup()
-  app.legacyCodes["mod-info"] = MOD_INFO_ADD
+  steamKnows(app, { id: "123", name: "Workshop 123" })
   const t = await openMods(app)
   await t.mockInput.pressKey("a")
   await tick(20)
@@ -133,19 +143,27 @@ test("a asks for an ID, shows the classic details and adds the mod", async () =>
   await t.mockInput.typeText("3")
   await t.mockInput.pressEnter()
   await tick(60)
-  expect(app.legacy.at(-1)).toEqual({ action: "mod-info", instance: "alpha", modId: "123" })
+  const text = await frame(t)
+  expect(text).toContain("Workshop 123")
+  expect(text).toContain("About Workshop 123")
+  expect(text).toMatch(/ENTER\s+add to list/)
+  expect(app.legacy).toEqual([])
+  await t.mockInput.pressEnter()
+  await tick(60)
   expect(await modsTxt()).toBe(`${CF}\n${VPP}\n# ${COT}\n${EXP_BOOK}\n123\n`)
   expect(await frame(t)).toContain("Added mod Workshop 123 as [Client].")
 })
 
 test("an added mod gets its name from Steam", async () => {
   const app = setup()
-  app.legacyCodes["mod-info"] = MOD_INFO_ADD
+  steamKnows(app, { id: "555", name: "Base Building Plus" })
   app.steamNames["555"] = "Base Building Plus"
   const t = await openMods(app)
   await t.mockInput.pressKey("a")
   await tick(20)
   await t.mockInput.typeText("555")
+  await t.mockInput.pressEnter()
+  await tick(60)
   await t.mockInput.pressEnter()
   await tick(60)
   expect(await frame(t)).toContain("Added mod Base Building Plus as [Client].")
@@ -164,14 +182,32 @@ test("a with a listed ID says so and opens nothing", async () => {
 
 test("details screen closed without adding leaves the list alone", async () => {
   const app = setup()
+  steamKnows(app, { id: "999", name: "Nine" })
   const t = await openMods(app)
   await t.mockInput.pressKey("a")
   await tick(20)
   await t.mockInput.typeText("999")
   await t.mockInput.pressEnter()
   await tick(60)
-  expect(app.legacy.at(-1)?.action).toBe("mod-info")
+  expect(await frame(t)).toContain("About Nine")
+  await t.mockInput.pressEscape()
+  await tick(40)
   expect(await modsTxt()).not.toContain("999")
+  expect(await frame(t)).toContain("Community Framework") // back in the list
+})
+
+test("a mod Steam does not know says so", async () => {
+  const app = setup()
+  steamKnows(app)
+  const t = await openMods(app)
+  await t.mockInput.pressKey("a")
+  await tick(20)
+  await t.mockInput.typeText("777")
+  await t.mockInput.pressEnter()
+  await tick(60)
+  const text = await frame(t)
+  expect(text).toContain("Steam does not know mod 777.")
+  expect(text).not.toContain("add to list")
 })
 
 test("r refuses a mod another enabled mod needs", async () => {
@@ -275,13 +311,18 @@ test("q with a pending sync asks first", async () => {
   expect(text).toContain("Start server")
 })
 
-test("space opens the classic details of the selected mod", async () => {
+test("space opens the details of the selected mod, without add", async () => {
   const app = setup()
+  steamKnows(app, { id: VPP, name: "VPPAdminTools" })
   const t = await openMods(app)
   await t.mockInput.pressArrow("down")
   await t.mockInput.pressKey(" ")
-  await tick(30)
-  expect(app.legacy).toEqual([{ action: "mod-info", instance: "alpha", modId: VPP }])
+  await tick(60)
+  const text = await frame(t)
+  expect(text).toContain("About VPPAdminTools")
+  expect(text).toMatch(/In list\s+Client/)
+  expect(text).not.toContain("add to list")
+  expect(app.legacy).toEqual([])
 })
 
 test("a long list scrolls and keeps the selected mod in view", async () => {
