@@ -267,8 +267,7 @@ Learned on the way:
    (dependency rules, parity tested), `modfiles.ts`, `steam.ts` and `modservice.ts`; UI in
    `screens/ModManager.tsx`. Mod details are `screens/ModDetails.tsx`; new CE files after a sync
    open the `screens/CeLink.tsx` checklist, removing a mod unlinks/unmerges its CE files per file
-   (`domain/ce.ts` over `lib/xml_parser.py` and `lib/merge_tracking.py`). Only the Modular Loot
-   dashboard (`--action modular-loot`) and the installer still run in Bash.
+   (`domain/ce.ts` over `lib/xml_parser.py` and `lib/merge_tracking.py`).
 2. [x] Logs (streaming, scrollable): `screens/Logs.tsx` with tabs for `docker logs -f` and the
    profile folder; `screens/FileBrowser.tsx` (port of `lib/file_browser.sh`, logic in
    `domain/files.ts`) is reused by later screens, `screens/LogPane.tsx` follows a log with a filter
@@ -291,7 +290,10 @@ Learned on the way:
    top, Enter edits in nano with a backup first), loot economy (`screens/Loot.tsx` lists the mission's
    economy files, `screens/TypesEditor.tsx` edits types.xml over `domain/loot.ts` and `lib/xml_parser.py`:
    filters, vanilla values from `<file>.vanilla`, values checked before they are written, only the visible
-   rows are drawn). The Modular Loot dashboard stays a Bash screen (`run_mod_action modular-loot`)
+   rows are drawn). `screens/ModularLoot.tsx` is the Modular Loot dashboard: every CE file of the
+   enabled mods with its state; link/unlink, merge/unmerge, ignore, edit, browse the mod folder,
+   delete the linked copy, roll it back. Unlike the Bash screen it saves a backup before each edit,
+   so the rollback list is no longer always empty
 7. [ ] Instance install wizard
 
 Each screen: logic in a TS module (no UI), UI as components, snapshot test,

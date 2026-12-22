@@ -1,8 +1,8 @@
 // Loot economy of an instance. Port of types_selection_menu (lib/config.sh):
 // the mission's economy files; types files open in the types editor, the
-// others in nano after a backup. The Modular Loot dashboard (CustomCE links
-// and merges) still runs in the Bash TUI.
-import { createMemo, createResource, createSignal, Show } from "solid-js"
+// others in nano after a backup. Modular loot (CustomCE links and merges of
+// mod files) is ModularLoot.
+import { createMemo, createResource, createSignal, Match, Show, Switch } from "solid-js"
 import { relative } from "node:path"
 import { errorText } from "../app/errors"
 import { useApp } from "../app/context"
@@ -17,6 +17,7 @@ import { Panel } from "../ui/Panel"
 import { useKeys } from "../ui/keys"
 import { useOverlay } from "../ui/overlay"
 import { theme } from "../ui/theme"
+import { ModularLoot } from "./ModularLoot"
 import { TypesEditor } from "./TypesEditor"
 
 const MODULAR = "modular"
@@ -28,10 +29,11 @@ export function Loot(props: { instance: Instance; onBack: () => void }) {
   const inst = props.instance
   const loot = new LootService(app.python)
   const [editing, setEditing] = createSignal<string>()
+  const [modular, setModular] = createSignal(false)
   const [files] = createResource(() => lootFiles(inst.dir))
 
   const items = createMemo<MenuItem[]>(() => {
-    const list: MenuItem[] = [{ id: MODULAR, label: "Modular loot (CustomCE)", tag: "classic", tagColor: theme.faint }]
+    const list: MenuItem[] = [{ id: MODULAR, label: "Modular loot (CustomCE)", tag: "mods", tagColor: theme.faint }]
     const found = files() ?? []
     found.forEach((file, i) => {
       const previous = found[i - 1]
@@ -44,7 +46,7 @@ export function Loot(props: { instance: Instance; onBack: () => void }) {
   const menu = createMenuState(items, (item) => void open(item))
 
   async function open(item: MenuItem) {
-    if (item.id === MODULAR) return void (await app.openLegacy("modular-loot", inst))
+    if (item.id === MODULAR) return void setModular(true)
     const file = fileOf(item)
     if (!file) return
     try {
@@ -57,7 +59,7 @@ export function Loot(props: { instance: Instance; onBack: () => void }) {
   }
 
   useKeys((key) => {
-    if (editing()) return
+    if (editing() || modular()) return
     if (menu.handleKey(key)) return
     if (key.name === "escape" || key.name === "q" || key.name === "backspace") props.onBack()
   })
@@ -67,9 +69,10 @@ export function Loot(props: { instance: Instance; onBack: () => void }) {
   return (
     <box flexDirection="column" flexGrow={1}>
       <Header instance={inst.name} title="Loot economy" status={statusLabel(app.store.statusOf(inst))} />
-      <Show when={!editing()} fallback={
-        <Show when={editing()} keyed>{(path) => <TypesEditor path={path} onBack={() => setEditing(undefined)} />}</Show>
-      }>
+      <Switch>
+        <Match when={editing()} keyed>{(path) => <TypesEditor path={path} onBack={() => setEditing(undefined)} />}</Match>
+        <Match when={modular()}><ModularLoot instance={inst} onBack={() => setModular(false)} /></Match>
+        <Match when={true}>
         <box flexDirection="column" flexGrow={1} padding={1}>
           <Panel title="Economy files" hint={files.loading ? "searching..." : `${files()?.length ?? 0} files`} flexShrink={1}>
             <Menu state={menu} />
@@ -77,12 +80,13 @@ export function Loot(props: { instance: Instance; onBack: () => void }) {
               <text fg={theme.warn}>No economy files found. Is the server installed (data/serverfiles/mpmissions)?</text>
             </Show>
             <text fg={theme.dim} wrapMode="none" truncate>
-              {selectedFile() ? relative(inst.dir, selectedFile()!.path) : "CustomCE links and merges of mod loot files (Bash screen)"}
+              {selectedFile() ? relative(inst.dir, selectedFile()!.path) : "Link, merge or ignore the loot and event files of the enabled mods"}
             </text>
           </Panel>
         </box>
         <KeyBar keys={[{ key: "enter", label: "open" }, { key: "q", label: "back" }]} />
-      </Show>
+        </Match>
+      </Switch>
     </box>
   )
 }

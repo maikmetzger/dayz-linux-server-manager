@@ -4,10 +4,10 @@
 // unregister_modular_loot, merge_ce_file_python and unmerge_ce_file_python
 // (lib/mod_config.sh); the XML work stays in lib/xml_parser.py and
 // lib/merge_tracking.py.
-import { copyFile, mkdir, stat, writeFile } from "node:fs/promises"
+import { appendFile, copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { firstLine } from "./docker"
-import { missionPath } from "./modfiles"
+import { missionPath, writeAtomic } from "./modfiles"
 import { PythonError, type PythonBridge } from "./python"
 
 /** One CE file of an enabled mod as lib/ce_scanner.py scan --format json prints it. */
@@ -62,6 +62,35 @@ ${CE_FOLDERS.map((f) => `\t<ce folder="CustomCE/${f}">\n\t</ce>`).join("\n")}
 `
 
 const exists = async (path: string) => !!(await stat(path).catch(() => null))
+
+/** Mod id of files in CustomCE that belong to no enabled mod (lib/ce_scanner.py). */
+export const LOCAL_MOD_ID = "LOCAL"
+
+/** A saved copy of a linked file in CustomCE/.backups (<name>_<YYYYmmdd_HHMMSS>_<reason>.xml). */
+export type CeBackup = { path: string; when: string; reason: string }
+
+const pad = (n: number) => String(n).padStart(2, "0")
+/** Local time stamp as backup_ce_file writes it: 20250301_101500. */
+export function backupStamp(date: Date): string {
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+}
+
+/** Backups of one file, newest first, at most 20 (list_ce_backups). */
+export function parseBackups(dir: string, filename: string, names: string[]): CeBackup[] {
+  const base = filename.replace(/\.xml$/, "")
+  const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const pattern = new RegExp(`^${escaped}_(\\d{4})(\\d{2})(\\d{2})_(\\d{2})(\\d{2})(\\d{2})_(\\w+)\\.xml$`)
+  return names
+    .map((name) => ({ name, m: pattern.exec(name) }))
+    .filter((e) => e.m)
+    .sort((a, b) => (a.name < b.name ? 1 : -1))
+    .slice(0, 20)
+    .map(({ name, m }) => ({
+      path: join(dir, name),
+      when: `${m![1]}-${m![2]}-${m![3]} ${m![4]}:${m![5]}:${m![6]}`,
+      reason: m![7]!,
+    }))
+}
 
 export class CeService {
   constructor(private python: PythonBridge, private instanceDir: string) {}
@@ -144,6 +173,106 @@ export class CeService {
   /** Unlink or unmerge, by type. */
   async deactivate(file: CeFile): Promise<void> {
     return isMergeOnly(file.ce_type) ? this.unmerge(file) : this.unlink(file)
+  }
+
+  /** Name under which the file is (or would be) linked (_loot_linked_name). */
+  linkedAs(file: CeFile): string {
+    if (file.linked_filename) return file.linked_filename
+    return file.mod_id === LOCAL_MOD_ID ? file.filename : `${file.mod_id}_${file.filename}`
+  }
+
+  /** Path of the linked copy, with the fallbacks older versions produced (_loot_linked_copy_path). */
+  async copyPath(file: CeFile): Promise<string> {
+    const mission = await this.mission()
+    const name = this.linkedAs(file)
+    const cleaned = name.replace(/[^A-Za-z0-9_.-]/g, "")
+    const candidates = [join(mission, "CustomCE", file.ce_type, name), join(mission, "CustomCE", file.ce_type, cleaned), join(mission, "CustomCE", "types", name)]
+    for (const path of candidates) if (await exists(path)) return path
+    return candidates[0]!
+  }
+
+  /** The file Enter edits: the linked copy when there is one, else the mod's source. */
+  async editTarget(file: CeFile): Promise<string> {
+    if (file.status === "linked" && !isMergeOnly(file.ce_type)) {
+      const copy = await this.copyPath(file)
+      if (await exists(copy)) return copy
+    }
+    return file.file_path
+  }
+
+  /** Deletes the linked copy and its registration (_loot_key_delete). */
+  async deleteCopy(file: CeFile): Promise<string> {
+    const path = await this.copyPath(file)
+    if (!(await exists(path))) throw new PythonError(`File does not exist: ${basename(path)}`)
+    const mission = await this.mission()
+    const res = await this.python.run("xml_parser.py", ["remove-ce-file", join(mission, "cfgeconomycore.xml"), basename(path)])
+    if (res.code !== 0) throw new PythonError(firstLine(res.stderr) || `Could not unregister ${basename(path)}.`)
+    await rm(path)
+    await this.audit("delete", basename(path), "Deleted the linked copy")
+    return basename(path)
+  }
+
+  // --- ignore list: CustomCE/.ce_ignored.json, keys "<mod id>|<file>" (add_ce_ignore) ---
+
+  private async ignoreFile(): Promise<string> {
+    return join(await this.mission(), "CustomCE", ".ce_ignored.json")
+  }
+
+  private async ignoredKeys(path: string): Promise<string[]> {
+    try {
+      const data = JSON.parse(await Bun.file(path).text().catch(() => "{}")) as { ignored?: unknown }
+      return Array.isArray(data.ignored) ? data.ignored.filter((k): k is string => typeof k === "string") : []
+    } catch {
+      return []
+    }
+  }
+
+  /** Marks the file as ignored (true) or not: ignored files are not offered after a sync. */
+  async setIgnored(file: CeFile, ignored: boolean): Promise<void> {
+    const path = await this.ignoreFile()
+    const key = `${file.mod_id}|${file.filename}`
+    const keys = (await this.ignoredKeys(path)).filter((k) => k.toLowerCase() !== key.toLowerCase())
+    if (ignored) keys.push(key)
+    await mkdir(dirname(path), { recursive: true })
+    await writeAtomic(path, JSON.stringify({ ignored: keys }, null, 2) + "\n")
+  }
+
+  // --- backups of linked copies: CustomCE/.backups (backup_ce_file, restore_ce_backup) ---
+
+  private async backupDir(): Promise<string> {
+    return join(await this.mission(), "CustomCE", ".backups")
+  }
+
+  /** Saves a copy of the file; returns its path. */
+  async backup(path: string, reason: string, now = new Date()): Promise<string> {
+    const dir = await this.backupDir()
+    await mkdir(dir, { recursive: true })
+    const target = join(dir, `${basename(path).replace(/\.xml$/, "")}_${backupStamp(now)}_${reason}.xml`)
+    await copyFile(path, target)
+    await this.audit("backup", basename(path), `Created backup: ${basename(target)}`)
+    return target
+  }
+
+  async backups(path: string): Promise<CeBackup[]> {
+    const dir = await this.backupDir()
+    const names = await readdir(dir).catch(() => [] as string[])
+    return parseBackups(dir, basename(path), names)
+  }
+
+  /** Puts a backup back; the current state is saved first (reason "prerestore"). */
+  async restore(backup: CeBackup, target: string): Promise<void> {
+    if (await exists(target)) await this.backup(target, "prerestore")
+    await copyFile(backup.path, target)
+    await this.audit("restore", basename(target), `Restored from: ${basename(backup.path)}`)
+  }
+
+  /** data/state/ce_audit.log, as log_ce_action writes it. */
+  private async audit(action: string, filename: string, message: string): Promise<void> {
+    const dir = join(this.instanceDir, "data", "state")
+    await mkdir(dir, { recursive: true })
+    const now = new Date()
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+    await appendFile(join(dir, "ce_audit.log"), `[${stamp}] ${action.toUpperCase()}: ${filename} - ${message}\n`)
   }
 }
 

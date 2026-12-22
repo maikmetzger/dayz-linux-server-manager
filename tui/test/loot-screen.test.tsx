@@ -78,12 +78,15 @@ test("lists the economy files with the modular loot entry first", async () => {
   expect(text).toContain("cfggameplay.json")
 })
 
-test("modular loot opens the Bash dashboard, a non types file opens nano after a backup", async () => {
+test("modular loot opens natively, a non types file opens nano after a backup", async () => {
   const { app, mission } = await setup()
   const t = await open(app)
   await until(t, "cfggameplay.json")
   await press(t, "enter")
-  expect(app.legacy.at(-1)).toEqual({ action: "modular-loot", instance: "alpha", modId: undefined })
+  expect(await frame(t)).toContain("MODULAR LOOT")
+  await press(t, "q")
+  expect(await frame(t)).toContain("ECONOMY FILES")
+  expect(app.legacy).toEqual([])
   await press(t, "down", "down", "enter") // core
   const core = join(mission, "cfgeconomycore.xml")
   for (let i = 0; i < 50 && !app.terminal.length; i++) await tick(40)
