@@ -5,7 +5,7 @@
 // (lib/mod_config.sh); the XML work stays in lib/xml_parser.py and
 // lib/merge_tracking.py.
 import { appendFile, copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
-import { basename, dirname, join } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { firstLine } from "./docker"
 import { missionPath, writeAtomic } from "./modfiles"
 import { PythonError, type PythonBridge } from "./python"
@@ -37,9 +37,14 @@ export const CE_TYPE_LABELS: Record<string, string> = {
 }
 export const ceTypeLabel = (ceType: string) => CE_TYPE_LABELS[ceType] ?? "other"
 
-/** File name of the linked copy: <mod id>_<file>, only characters a file system takes (_ce_target_name). */
+/** Mod ids lib/ce_scanner.py gives files in CustomCE that belong to no enabled mod. */
+const LOCAL_IDS = new Set(["LOCAL", "ORPHAN"])
+
+/** File name of the linked copy: <mod id>_<file>, only characters a file system takes;
+ *  local files keep their own name (_ce_target_name). A LOCAL_ prefix would hide the file
+ *  from the scan and make every mod file of the same name look linked. */
 export function linkedName(modId: string, filename: string): string {
-  return `${modId}_${filename}`.replace(/[^A-Za-z0-9_.-]/g, "")
+  return (LOCAL_IDS.has(modId) ? filename : `${modId}_${filename}`).replace(/[^A-Za-z0-9_.-]/g, "")
 }
 
 const CORE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
@@ -125,7 +130,9 @@ export class CeService {
     const folder = `CustomCE/${file.ce_type}`
     const target = join(mission, folder, name)
     await mkdir(dirname(target), { recursive: true })
-    if (!(keepCopy && (await exists(target)))) await copyFile(file.file_path, target)
+    // a local file already in CustomCE is linked where it is
+    const inPlace = resolve(file.file_path) === resolve(target)
+    if (!inPlace && !(keepCopy && (await exists(target)))) await copyFile(file.file_path, target)
     await mkdir(join(dirname(target), ".originals"), { recursive: true })
     await copyFile(file.file_path, join(dirname(target), ".originals", name))
     const res = await this.python.run("xml_parser.py", ["add-ce-file", join(mission, "cfgeconomycore.xml"), name, file.ce_type, folder])
@@ -184,7 +191,7 @@ export class CeService {
   /** Name under which the file is (or would be) linked (_loot_linked_name). */
   linkedAs(file: CeFile): string {
     if (file.linked_filename) return file.linked_filename
-    return file.mod_id === LOCAL_MOD_ID ? file.filename : `${file.mod_id}_${file.filename}`
+    return LOCAL_IDS.has(file.mod_id) ? file.filename : `${file.mod_id}_${file.filename}`
   }
 
   /** Path of the linked copy, with the fallbacks older versions produced (_loot_linked_copy_path). */

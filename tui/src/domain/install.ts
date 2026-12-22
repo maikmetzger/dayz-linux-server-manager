@@ -4,7 +4,7 @@
 // in one place). Passwords travel as DAYZ_*_PASS variables, never as
 // arguments: arguments show up in ps.
 import { rm, stat } from "node:fs/promises"
-import { join, relative, resolve } from "node:path"
+import { basename, join, relative, resolve } from "node:path"
 import type { Instance } from "./instances"
 import type { ProcessRunner, RunResult } from "./process"
 
@@ -50,14 +50,19 @@ export function defaultForm(instances: Instance[]): InstallForm {
   let n = 1
   while (names.has(`server${n}`)) n++
   let port = BASE_PORT
-  while (instances.some((i) => rangesOverlap(port, portOf(i.port)))) port += PORT_STEP
+  while (instances.some((i) => rangesOverlap(port, portOf(i.port)) || inGameRange(portOf(i.queryPort), port))) port += PORT_STEP
   const queries = new Set(instances.map((i) => portOf(i.queryPort)))
   let query = BASE_QUERY_PORT
-  while (queries.has(query) || (query >= port && query < port + GAME_PORT_SPAN)) query++
+  while (queries.has(query) || [port, ...instances.map((i) => portOf(i.port))].some((base) => inGameRange(query, base))) query++
   return {
     name: `server${n}`, hostNetwork: true, port: String(port), queryPort: String(query),
     steamUser: "", steamPass: "", adminPass: randomSecret(), rconPass: randomSecret(), start: true,
   }
+}
+
+/** port lies in the game port range that starts at base. */
+function inGameRange(port: number, base: number): boolean {
+  return Number.isFinite(port) && Number.isFinite(base) && port >= base && port < base + GAME_PORT_SPAN
 }
 
 function rangesOverlap(a: number, b: number): boolean {
@@ -85,8 +90,11 @@ export function checkField(form: InstallForm, field: InstallField, instances: In
     case "port": {
       const problem = checkPort(form.port, GAME_PORT_SPAN)
       if (problem) return problem
-      const taken = instances.find((i) => rangesOverlap(Number(form.port), portOf(i.port)))
-      if (taken) return `Ports ${form.port}-${Number(form.port) + 3} overlap with ${taken.name} (${taken.port}-${portOf(taken.port) + 3}).`
+      const game = Number(form.port)
+      const taken = instances.find((i) => rangesOverlap(game, portOf(i.port)))
+      if (taken) return `Ports ${form.port}-${game + 3} overlap with ${taken.name} (${taken.port}-${portOf(taken.port) + 3}).`
+      const query = instances.find((i) => inGameRange(portOf(i.queryPort), game))
+      if (query) return `Ports ${form.port}-${game + 3} contain the query port of ${query.name} (${query.queryPort}).`
       return
     }
     case "queryPort": {
@@ -97,6 +105,8 @@ export function checkField(form: InstallForm, field: InstallField, instances: In
       if (query >= game && query < game + GAME_PORT_SPAN) return `Inside the game ports ${game}-${game + 3}.`
       const taken = instances.find((i) => portOf(i.queryPort) === query)
       if (taken) return `${taken.name} uses this query port.`
+      const inside = instances.find((i) => inGameRange(query, portOf(i.port)))
+      if (inside) return `Inside the game ports of ${inside.name} (${inside.port}-${portOf(inside.port) + 3}).`
       return
     }
     case "steamUser":
@@ -135,11 +145,27 @@ export function installCommand(appDir: string, form: InstallForm): { cmd: string
   return { cmd, env: { DAYZ_STEAM_PASS: form.steamPass, DAYZ_ADMIN_PASS: form.adminPass, DAYZ_RCON_PASS: form.rconPass } }
 }
 
-/** Rebuilds the server image; --recreate puts a running container on the new image. */
+/** Rebuilds the server image; --recreate puts a running container on the new image.
+ *  The installer looks the instance up by folder (<servers root>/<name>), not by the marker's name. */
 export function rebuildCommand(appDir: string, inst: Instance, recreate: boolean): string[] {
-  const cmd = ["bash", join(appDir, "install-dayz-docker.sh"), "--rebuild-image", inst.name]
+  const cmd = ["bash", join(appDir, "install-dayz-docker.sh"), "--rebuild-image", basename(inst.dir)]
   if (recreate) cmd.push("--recreate")
   return cmd
+}
+
+/** Color, cursor and charset codes of the Bash helpers (lib/colors.sh, the exit trap). */
+const TERMINAL_CODES = /\x1b(\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][A-Za-z0-9])|[\x0e\x0f]/g
+
+export function stripTerminalCodes(line: string): string {
+  return line.replace(TERMINAL_CODES, "")
+}
+
+/** Passes lines on without terminal codes; lines that held only codes are dropped. */
+function plain(onLine: (line: string) => void): (line: string) => void {
+  return (line) => {
+    const text = stripTerminalCodes(line)
+    if (text.trim() || !line.includes("\x1b")) onLine(text)
+  }
 }
 
 export class InstanceAdmin {
@@ -147,11 +173,11 @@ export class InstanceAdmin {
 
   install(form: InstallForm, onLine: (line: string) => void): Promise<RunResult> {
     const { cmd, env } = installCommand(this.appDir, form)
-    return this.runner.run(cmd, { env, onLine })
+    return this.runner.run(cmd, { env, onLine: plain(onLine) })
   }
 
   rebuild(inst: Instance, recreate: boolean, onLine: (line: string) => void): Promise<RunResult> {
-    return this.runner.run(rebuildCommand(this.appDir, inst, recreate), { onLine })
+    return this.runner.run(rebuildCommand(this.appDir, inst, recreate), { onLine: plain(onLine) })
   }
 
   /** Stops and removes the container, then the instance folder with all its data

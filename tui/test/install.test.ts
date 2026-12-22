@@ -95,3 +95,29 @@ test("delete refuses folders without a marker, the root itself and folders outsi
   await expect(admin.delete(instance("x", { dir: join(root, "alpha", "data") }), () => {})).rejects.toThrow("is not an instance folder")
   for (const dir of [root, unmarked, outside]) expect(await isDir(dir)).toBe(true)
 })
+
+test("game and query ports are checked against both ranges of the other instances", () => {
+  const form = { ...defaultForm([alpha]), steamUser: "me", steamPass: "pw" }
+  // alpha: game 2302-2305, query 27016
+  expect(checkField({ ...form, port: "2402", queryPort: "2303" }, "queryPort", [alpha])).toBe("Inside the game ports of alpha (2302-2305).")
+  expect(checkField({ ...form, port: "27014" }, "port", [alpha])).toBe("Ports 27014-27017 contain the query port of alpha (27016).")
+  // defaults step around a query port that sits where the next game ports would go
+  const odd = instance("odd", { port: "2302", queryPort: "2402" })
+  expect(defaultForm([odd])).toMatchObject({ port: "2502" })
+})
+
+test("rebuild names the instance folder, installer output loses its terminal codes", async () => {
+  expect(rebuildCommand("/app", instance("Alpha", { dir: "/servers/alpha" }), false))
+    .toEqual(["bash", "/app/install-dayz-docker.sh", "--rebuild-image", "alpha"])
+  const { stripTerminalCodes } = await import("../src/domain/install")
+  expect(stripTerminalCodes("\x1b[38;2;178;0;0m\x1b[1m▶ CLI Mode\x1b[0m")).toBe("▶ CLI Mode")
+  expect(stripTerminalCodes("\x1b[?25h\x1b(B\x1b[m\x1b[?1049l")).toBe("")
+  const runner = new FakeRunner()
+  runner.answer = (_cmd, opts) => {
+    for (const l of ["\x1b[37mInstance name: s1\x1b[0m", "\x1b[?25h\x1b(B\x1b[m\x1b[?1049l", ""]) opts?.onLine?.(l)
+    return { code: 0, stdout: "", stderr: "" }
+  }
+  const lines: string[] = []
+  await new InstanceAdmin(runner, "/app", "/servers").rebuild(alpha, false, (l) => lines.push(l))
+  expect(lines).toEqual(["Instance name: s1", ""])
+})

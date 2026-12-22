@@ -1,6 +1,6 @@
 // CE link/merge with the real lib/xml_parser.py and lib/merge_tracking.py.
 import { afterEach, expect, test } from "bun:test"
-import { readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CeService, ceTypeLabel, isMergeOnly, linkedName, type CeFile } from "../src/domain/ce"
 import { bunRunner } from "../src/domain/process"
@@ -71,4 +71,23 @@ test("names and labels", () => {
   expect(isMergeOnly("events")).toBe(false)
   expect(ceTypeLabel("eventspawns")).toBe("event pos")
   expect(ceTypeLabel("weird")).toBe("other")
+})
+
+test("a local CustomCE file is linked under its own name and the scan sees it as linked", async () => {
+  const { dir, mission, ce } = await fixture()
+  const local = join(mission, "CustomCE", "types", "my_types.xml")
+  await mkdir(join(mission, "CustomCE", "types"), { recursive: true })
+  await writeFile(local, '<types><type name="Mine"><nominal>1</nominal></type></types>\n')
+  const file = { mod_id: "LOCAL", mod_name: "LOCAL", file_path: local, filename: "my_types.xml", ce_type: "types",
+    status: "unlinked", linked_filename: "", modified: false, ignored: false }
+  expect(linkedName("LOCAL", "my types.xml")).toBe("mytypes.xml")
+  expect(await ce.link(file)).toBe("my_types.xml")
+  const core = await readFile(join(mission, "cfgeconomycore.xml"), "utf8")
+  expect(core).toContain('name="my_types.xml"')
+  expect(core).not.toContain("LOCAL_")
+  expect(await readFile(local, "utf8")).toContain("Mine")
+  const scan = await python.json<CeFile[]>("ce_scanner.py", ["scan", "--format", "json", "--workshop-dir", join(dir, "ws"),
+    "--mission-path", mission, "--instance-dir", dir])
+  // linked now: the orphan scan no longer offers it
+  expect(scan.filter((f) => f.filename === "my_types.xml")).toEqual([])
 })
