@@ -28,6 +28,12 @@ TRANSFER_DEFAULT_PATHS=(
     data/serverfiles/mpmissions
 )
 
+# Files that name the instance (container name, volume subpaths, ports): an
+# export of server1 imported into server2 would make both run server1's
+# container on server1's data. Import never copies them (keep the find
+# -prune list in transfer_import in step).
+TRANSFER_IDENTITY_FILES=(.env .dayz-instance docker-compose.yml)
+
 # Instance folder of NAME, dies when it does not exist
 transfer_instance_dir() {
     local name="$1"
@@ -65,11 +71,18 @@ transfer_import() {
     detect_docker || die "Docker is not reachable from the manager container."
     [[ "$(get_container_status "dayz-${name}")" != "RUNNING" ]] \
         || die "Stop '${name}' first; the server overwrites its files while running."
-    local owner
+    local owner rel
     owner="$(stat -c '%u:%g' "${dst}")"
-    cp -a --no-preserve=ownership "${TRANSFER_DIR}/." "${dst}/" || die "Import failed."
+    local -a excludes=()
+    for rel in "${TRANSFER_IDENTITY_FILES[@]}"; do
+        excludes+=(--exclude="./${rel}")
+        [[ ! -e "${TRANSFER_DIR}/${rel}" ]] || info "Skipped ${rel}: it names the exported instance, '${name}' keeps its own."
+    done
+    tar -C "${TRANSFER_DIR}" "${excludes[@]}" -cf - . | tar -C "${dst}" --no-same-owner -xf - \
+        || die "Import failed."
     # Only the imported entries get the instance owner (not the whole tree)
-    (cd "${TRANSFER_DIR}" && find . -mindepth 1 -print0) \
+    (cd "${TRANSFER_DIR}" && find . -mindepth 1 \
+        \( -path ./.env -o -path ./.dayz-instance -o -path ./docker-compose.yml \) -prune -o -print0) \
         | (cd "${dst}" && xargs -0 -r chown -h "${owner}")
     ok "Imported into '${name}'."
 }

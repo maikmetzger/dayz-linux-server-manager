@@ -100,6 +100,7 @@ All instances live in one Docker volume (`dayz-servers`), one folder per instanc
 ./dayz-manager export server1 ~/server1-files    # settings, profile, state, missions (--all adds the game files)
 ./dayz-manager import server1 ~/server1-files    # server must be stopped
 ```
+Import keeps the instance's own `.env`, `.dayz-instance` and `docker-compose.yml` (they name the instance), so an export of one server can be imported into another.
 Other commands: `./dayz-manager help`.
 
 **Preview of the new UI:** `./dayz-manager preview` opens the new interface (work in progress). It lists the instances and starts, stops and restarts them with a live status that updates by itself. Entries marked `classic` open the familiar screens and return to the new UI when you leave them.
