@@ -440,7 +440,8 @@ wipe_data() {
 
 server_proc_pid() {
   # best-effort: find the DayZ server process in this container
-  pgrep -f "DayZServer" | head -n1 || true
+  # exact process name: -f also matched this script's own healthcheck shell
+  { pgrep -x DayZServer || pgrep -x DayZServer_x64; } | head -n1 || true
 }
 
 status() {

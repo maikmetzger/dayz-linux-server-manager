@@ -109,3 +109,32 @@ class InstanceFilesTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HealthcheckTest(unittest.TestCase):
+    """pgrep -f matched the healthcheck's own sh -c line: always healthy (audit M6)."""
+
+    def test_new_files_match_the_process_name(self):
+        yaml = bash('compose_yaml server1 yes 2302')
+        self.assertIn('pgrep -x DayZServer >/dev/null || pgrep -x DayZServer_x64 >/dev/null || exit 1', yaml)
+        self.assertNotIn('pgrep -f', yaml)
+
+    def test_check_fails_without_a_server_process(self):
+        check = bash('printf "%s" "$DAYZ_HEALTHCHECK"')
+        self.assertNotEqual(subprocess.run(['sh', '-c', check]).returncode, 0)
+
+    def test_old_files_are_upgraded_once(self):
+        root = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(root, 'a'))
+            path = os.path.join(root, 'a', 'docker-compose.yml')
+            old = '    healthcheck:\n      test: ["CMD-SHELL","pgrep -f DayZServer >/dev/null || exit 1"]\n'
+            with open(path, 'w') as f:
+                f.write(old)
+            bash('upgrade_compose_files "{0}"; upgrade_compose_files "{0}"'.format(root))
+            with open(path) as f:
+                text = f.read()
+            self.assertEqual(text, old.replace('pgrep -f DayZServer >/dev/null || exit 1',
+                                               bash('printf "%s" "$DAYZ_HEALTHCHECK"')))
+        finally:
+            shutil.rmtree(root)

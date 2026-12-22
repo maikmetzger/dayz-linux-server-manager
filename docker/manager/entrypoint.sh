@@ -45,8 +45,8 @@ main() {
     local cmd="${1:-tui}"
     [[ $# -gt 0 ]] && shift
     case "${cmd}" in
-        tui)     seed_manager_data; exec bash "${SCRIPT_DIR}/server-manager.sh" ;;
-        preview) seed_manager_data; cd "${SCRIPT_DIR}/tui" && exec bun src/main.tsx ;;
+        tui)     seed_manager_data; upgrade_compose_files; exec bash "${SCRIPT_DIR}/server-manager.sh" ;;
+        preview) seed_manager_data; upgrade_compose_files; cd "${SCRIPT_DIR}/tui" && exec bun src/main.tsx ;;
         install) seed_manager_data; exec bash "${SCRIPT_DIR}/install-dayz-docker.sh" "$@" ;;
         migrate) source "${SCRIPT_DIR}/lib/migrate.sh"; migrate_all "/legacy" ;;
         export)  source "${SCRIPT_DIR}/lib/transfer.sh"; transfer_export "$@" ;;

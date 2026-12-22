@@ -38,6 +38,7 @@ DAYZ_SERVER_IMAGE_SOURCES=(
     lib/be_rcon.py
     lib/player_manager.py
     lib/rowfmt.py
+    lib/fileutil.py
 )
 
 # -----------------------------------------------------------------------------

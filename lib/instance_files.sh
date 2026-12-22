@@ -90,15 +90,38 @@ $(compose_network_block "${use_host_net}" "${dz_port}")
 $(compose_volume_mounts "${name}")
     command: ["/dayz/run.sh","foreground"]
     healthcheck:
-      test: ["CMD-SHELL","pgrep -f DayZServer >/dev/null || exit 1"]
+      test: ["CMD-SHELL","${DAYZ_HEALTHCHECK}"]
       interval: 30s
       timeout: 30s
       retries: 3
+      # steamcmd installs and mod syncs run before DayZServer starts
+      start_period: 10m
 volumes:
   servers:
     name: ${DAYZ_VOLUME}
     external: true
 EOF
+}
+
+# Healthcheck of compose files written before the fix: "pgrep -f" matched the
+# healthcheck's own "sh -c" command line, so a server reported healthy even
+# while DayZServer was not running.
+DAYZ_OLD_HEALTHCHECK='pgrep -f DayZServer >/dev/null || exit 1'
+DAYZ_HEALTHCHECK='pgrep -x DayZServer >/dev/null || pgrep -x DayZServer_x64 >/dev/null || exit 1'
+
+# Replace the old healthcheck in every instance's compose file (idempotent).
+# Errors (a file of another owner) are logged and skipped.
+# Usage: upgrade_compose_files [ROOT]
+upgrade_compose_files() {
+    local root="${1:-$(servers_root)}" file
+    for file in "${root}"/*/docker-compose.yml; do
+        [[ -f "${file}" ]] || continue
+        grep -qF "${DAYZ_OLD_HEALTHCHECK}" "${file}" || continue
+        # "#" as delimiter: both commands hold "/" and "|" (literal in a basic regex)
+        sed -i "s#${DAYZ_OLD_HEALTHCHECK}#${DAYZ_HEALTHCHECK}#" "${file}" \
+            || warn "Cannot update the healthcheck in ${file}"
+    done
+    return 0
 }
 
 # Usage: write_compose_file INSTANCE_DIR NAME yes|no GAME_PORT

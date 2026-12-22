@@ -14,8 +14,9 @@ RUN apt-get update \
     tini tar gzip unzip \
     python3 \
 && rm -rf /var/lib/apt/lists/*
-RUN groupadd -g ${PGID} dayz \
-&& useradd -u ${PUID} -g ${PGID} -m -d /dayz dayz \
+# -o: the owner's IDs may already exist in the image (root, GID 100 "users")
+RUN groupadd -o -g ${PGID} dayz \
+&& useradd -o -u ${PUID} -g ${PGID} -m -d /dayz dayz \
 && mkdir -p /dayz /opt/steamcmd \
 && chown -R dayz:dayz /dayz /opt/steamcmd
 RUN curl -fsSL "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz" -o /tmp/steamcmd.tar.gz \
@@ -27,9 +28,9 @@ RUN curl -fsSL "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.
 && chown -R dayz:dayz /opt/steamcmd
 
 # Server control script and the helpers it starts (ban expiry daemon).
-# rowfmt.py is imported by ban_manager.py and player_manager.py.
+# rowfmt.py and fileutil.py are imported by ban_manager.py and player_manager.py.
 COPY run.sh /dayz/run.sh
-COPY lib/ban_manager.py lib/ban_expiry_daemon.sh lib/be_rcon.py lib/player_manager.py lib/rowfmt.py /dayz/lib/
+COPY lib/ban_manager.py lib/ban_expiry_daemon.sh lib/be_rcon.py lib/player_manager.py lib/rowfmt.py lib/fileutil.py /dayz/lib/
 RUN sed -i 's/\r$//' /dayz/run.sh /dayz/lib/*.sh \
 && chmod 0755 /dayz/run.sh /dayz/lib /dayz/lib/*.sh /dayz/lib/*.py
 
