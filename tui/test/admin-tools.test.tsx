@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { App } from "../src/app/App"
-import { fakeApp, instance, tick, type FakeApp } from "./fakes"
+import { fakeApp, instance, tick, type FakeApp, settledFrame } from "./fakes"
 
 type Setup = Awaited<ReturnType<typeof testRender>>
 let current: Setup | undefined
@@ -44,9 +44,7 @@ function setup(): FakeApp {
 }
 
 async function frame(t: Setup) {
-  await tick(30)
-  await t.renderOnce()
-  return t.captureCharFrame()
+  return settledFrame(t, 30)
 }
 
 async function click(t: Setup, label: string) {

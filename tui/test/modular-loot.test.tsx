@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { App } from "../src/app/App"
 import { backupStamp, parseBackups } from "../src/domain/ce"
 import { bunRunner } from "../src/domain/process"
-import { fakeApp, instance, tick } from "./fakes"
+import { fakeApp, instance, tick, settledFrame } from "./fakes"
 import { lootInstance } from "./support/loot-fixture"
 
 type Setup = Awaited<ReturnType<typeof testRender>>
@@ -44,9 +44,7 @@ async function setup() {
 }
 
 async function frame(t: Setup) {
-  await tick(60)
-  await t.renderOnce()
-  return t.captureCharFrame()
+  return settledFrame(t, 60)
 }
 
 async function until(t: Setup, check: (text: string) => boolean, timeout = 4000) {

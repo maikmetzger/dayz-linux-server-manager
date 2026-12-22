@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { testRender } from "@opentui/solid"
 import { App } from "../src/app/App"
-import { fakeApp, instance, tick, type FakeApp } from "./fakes"
+import { fakeApp, instance, tick, type FakeApp, waitFrame } from "./fakes"
 
 type Setup = Awaited<ReturnType<typeof testRender>>
 let current: Setup | undefined
@@ -51,22 +51,26 @@ function setup(running = true): FakeApp {
   return app
 }
 
-/** Instance list -> main menu -> Mod Manager (fourth entry). */
-async function openMods(app: FakeApp, width = 110, height = 26) {
-  current = await testRender(() => <App deps={app.deps} />, { width, height })
-  await tick(20)
-  await current.mockInput.pressEnter()
-  await tick(20)
-  for (let i = 0; i < 3; i++) await current.mockInput.pressArrow("down")
-  await current.mockInput.pressEnter()
-  await tick(60)
-  return current
+const STABLE_MS = 300 // an action that waits for an answer (a dialog) stays busy: an unchanged frame is done too
+
+/** No action running: the header shows "<action>..." while one is. */
+const isIdle = (text: string) => !/\w\.\.\. /.test(text.split("\n")[0] ?? "") && !text.includes("Loading...")
+
+/** The frame once WANT is shown, or without WANT once the screen is idle or settled. */
+async function frame(t: Setup, want?: string) {
+  return want ? waitFrame(t, (text) => text.includes(want)) : waitFrame(t, isIdle, STABLE_MS)
 }
 
-async function frame(t: Setup) {
-  await tick(30)
-  await t.renderOnce()
-  return t.captureCharFrame()
+/** Instance list -> main menu -> Mod Manager (fourth entry), loaded and with the Steam names looked up. */
+async function openMods(app: FakeApp, width = 110, height = 26) {
+  current = await testRender(() => <App deps={app.deps} />, { width, height })
+  await waitFrame(current, (text) => text.includes("INSTANCES"))
+  await current.mockInput.pressEnter()
+  await waitFrame(current, (text) => text.includes("Mod Manager"))
+  for (let i = 0; i < 3; i++) await current.mockInput.pressArrow("down")
+  await current.mockInput.pressEnter()
+  await waitFrame(current, (text) => text.includes("listed") && isIdle(text) && !/Workshop \d{6,}/.test(text))
+  return current
 }
 
 /** workshop_search.py --details answers with these mods. */
@@ -97,7 +101,7 @@ test("table shows types, dates, missing files and the warning of the selected mo
   expect(text).toMatch(/both\s+DayZ-Expansion-Book.*MISSING LINK/)
   expect(text).toContain("3 enabled · 4 listed")
   for (let i = 0; i < 3; i++) await t.mockInput.pressArrow("down")
-  expect(await frame(t)).toContain("▲ Missing dependency: Expansion-Core")
+  expect(await frame(t, "▲ Missing dependency: Expansion-Core")).toContain("▲ Missing dependency: Expansion-Core")
 })
 
 test("unknown names are looked up at Steam and cached", async () => {
@@ -120,13 +124,13 @@ test("Enter cycles the type and marks the list for sync", async () => {
 test("d and u move the mod and the selection follows", async () => {
   const t = await openMods(setup())
   await t.mockInput.pressKey("d")
-  await tick(30)
+  await frame(t)
   expect(await modsTxt()).toBe(`${VPP}\n${CF}\n# ${COT}\n${EXP_BOOK}\n`)
   await t.mockInput.pressKey("d")
-  await tick(30)
+  await frame(t)
   expect(await modsTxt()).toBe(`${VPP}\n# ${COT}\n${CF}\n${EXP_BOOK}\n`)
   await t.mockInput.pressKey("u")
-  await tick(30)
+  await frame(t)
   expect(await modsTxt()).toBe(`${VPP}\n${CF}\n# ${COT}\n${EXP_BOOK}\n`)
   expect(await exists("data/config/.needs_sync")).toBe(true)
 })
@@ -136,22 +140,22 @@ test("a asks for an ID, shows the Steam details and Enter adds the mod", async (
   steamKnows(app, { id: "123", name: "Workshop 123" })
   const t = await openMods(app)
   await t.mockInput.pressKey("a")
-  await tick(20)
+  await frame(t)
   await t.mockInput.typeText("12x")
-  expect(await frame(t)).toContain("Digits only")
+  expect(await frame(t, "Digits only")).toContain("Digits only")
   await t.mockInput.pressKey("BACKSPACE")
   await t.mockInput.typeText("3")
   await t.mockInput.pressEnter()
-  await tick(60)
+  await frame(t)
   const text = await frame(t)
   expect(text).toContain("Workshop 123")
   expect(text).toContain("About Workshop 123")
   expect(text).toMatch(/ENTER\s+add to list/)
   expect(app.legacy).toEqual([])
   await t.mockInput.pressEnter()
-  await tick(60)
+  await frame(t)
   expect(await modsTxt()).toBe(`${CF}\n${VPP}\n# ${COT}\n${EXP_BOOK}\n123\n`)
-  expect(await frame(t)).toContain("Added mod Workshop 123 as [Client].")
+  expect(await frame(t, "Added mod Workshop 123 as [Client].")).toContain("Added mod Workshop 123 as [Client].")
 })
 
 test("an added mod gets its name from Steam", async () => {
@@ -160,23 +164,23 @@ test("an added mod gets its name from Steam", async () => {
   app.steamNames["555"] = "Base Building Plus"
   const t = await openMods(app)
   await t.mockInput.pressKey("a")
-  await tick(20)
+  await frame(t)
   await t.mockInput.typeText("555")
   await t.mockInput.pressEnter()
-  await tick(60)
+  await frame(t)
   await t.mockInput.pressEnter()
-  await tick(60)
-  expect(await frame(t)).toContain("Added mod Base Building Plus as [Client].")
+  await frame(t)
+  expect(await frame(t, "Added mod Base Building Plus as [Client].")).toContain("Added mod Base Building Plus as [Client].")
 })
 
 test("a with a listed ID says so and opens nothing", async () => {
   const app = setup()
   const t = await openMods(app)
   await t.mockInput.pressKey("a")
-  await tick(20)
+  await frame(t)
   await t.mockInput.typeText(VPP)
   await t.mockInput.pressEnter()
-  expect(await frame(t)).toContain("Mod already in list: VPPAdminTools")
+  expect(await frame(t, "Mod already in list: VPPAdminTools")).toContain("Mod already in list: VPPAdminTools")
   expect(app.legacy).toEqual([])
 })
 
@@ -185,15 +189,15 @@ test("details screen closed without adding leaves the list alone", async () => {
   steamKnows(app, { id: "999", name: "Nine" })
   const t = await openMods(app)
   await t.mockInput.pressKey("a")
-  await tick(20)
+  await frame(t)
   await t.mockInput.typeText("999")
   await t.mockInput.pressEnter()
-  await tick(60)
-  expect(await frame(t)).toContain("About Nine")
+  await frame(t)
+  expect(await frame(t, "About Nine")).toContain("About Nine")
   await t.mockInput.pressEscape()
-  await tick(40)
+  await frame(t)
   expect(await modsTxt()).not.toContain("999")
-  expect(await frame(t)).toContain("Community Framework") // back in the list
+  expect(await frame(t, "Community Framework")).toContain("Community Framework") // back in the list
 })
 
 test("a mod Steam does not know says so", async () => {
@@ -201,10 +205,10 @@ test("a mod Steam does not know says so", async () => {
   steamKnows(app)
   const t = await openMods(app)
   await t.mockInput.pressKey("a")
-  await tick(20)
+  await frame(t)
   await t.mockInput.typeText("777")
   await t.mockInput.pressEnter()
-  await tick(60)
+  await frame(t)
   const text = await frame(t)
   expect(text).toContain("Steam does not know mod 777.")
   expect(text).not.toContain("add to list")
@@ -228,9 +232,9 @@ test("r asks, deletes the mod with its keys and reports the count", async () => 
   const t = await openMods(setup())
   await t.mockInput.pressArrow("down")
   await t.mockInput.pressKey("r")
-  expect(await frame(t)).toContain("Remove VPPAdminTools (1708571078) from the list?")
+  expect(await frame(t, "from the list?")).toContain("Remove VPPAdminTools (1708571078) from the list?")
   await t.mockInput.pressKey("y")
-  await tick(60)
+  await frame(t)
   expect(await frame(t)).toContain("Removed: VPPAdminTools (1 key deleted)")
   expect(await modsTxt()).toBe(`${CF}\n# ${COT}\n${EXP_BOOK}\n`)
   expect(await exists("data/serverfiles/keys/vpp.bikey")).toBe(false)
@@ -240,7 +244,7 @@ test("sync needs a running container", async () => {
   const app = setup(false)
   const t = await openMods(app)
   await t.mockInput.pressKey("s")
-  expect(await frame(t)).toContain("Container must be running to sync.")
+  expect(await frame(t, "Container must be running to sync.")).toContain("Container must be running to sync.")
   expect(app.runner.calls.some((c) => c.cmd[1] === "exec")).toBe(false)
 })
 
@@ -250,9 +254,9 @@ test("s syncs in the container, streams the output and clears [SYNC NEEDED]", as
   app.runner.python["workshop_search.py"] = { code: 0, stdout: '{"mods": {}, "update_count": 0}', stderr: "" }
   const t = await openMods(app)
   await t.mockInput.pressEnter() // something to sync
-  await tick(30)
+  await frame(t)
   await t.mockInput.pressKey("s")
-  await tick(60)
+  await frame(t)
   const text = await frame(t)
   expect(text).toContain("$ bash -c /dayz/run.sh sync-mods; a=$?; /dayz/run.sh sync-servermods")
   expect(text).toContain("Done.")
@@ -270,9 +274,9 @@ test("a failed sync keeps [SYNC NEEDED] and says why", async () => {
   app.runner.python["workshop_search.py"] = { code: 0, stdout: '{"mods": {}, "update_count": 0}', stderr: "" }
   const t = await openMods(app)
   await t.mockInput.pressEnter()
-  await tick(30)
+  await frame(t)
   await t.mockInput.pressKey("s")
-  await tick(60)
+  await frame(t)
   const text = await frame(t)
   expect(text).toContain("SYNC FAILED")
   expect(text).toContain("SYNC NEEDED")
@@ -294,17 +298,17 @@ test("new CE files after a sync open the link checklist", async () => {
   app.runner.python["xml_parser.py"] = { code: 0, stdout: "ok", stderr: "" }
   const t = await openMods(app)
   await t.mockInput.pressKey("s")
-  await tick(60)
-  expect(await frame(t)).toContain("2 new CE files found. Choose which to link now?")
+  await frame(t)
+  expect(await frame(t, "2 new CE files found. Choose which to link now?")).toContain("2 new CE files found. Choose which to link now?")
   await t.mockInput.pressKey("y")
   let text = await frame(t)
   expect(text).toContain("NEW CE FILES")
   expect(text).toContain("2 of 2 checked")
   await t.mockInput.pressArrow("down")
   await t.mockInput.pressKey(" ") // uncheck VPP
-  expect(await frame(t)).toContain("1 of 2 checked")
+  expect(await frame(t, "1 of 2 checked")).toContain("1 of 2 checked")
   await t.mockInput.pressKey("l")
-  await tick(80)
+  await frame(t)
   text = await frame(t)
   expect(text).toContain("1 file active after the next restart.")
   expect(await Bun.file(join(mission, "CustomCE", "types", `${CF}_types.xml`)).exists()).toBe(true)
@@ -327,11 +331,12 @@ test("removing a mod with linked CE files asks to unlink each", async () => {
   await t.mockInput.pressArrow("down")
   await t.mockInput.pressArrow("down") // COT (disabled)
   await t.mockInput.pressKey("r")
+  await frame(t, "from the list?")
   await t.mockInput.pressKey("y")
-  await tick(60)
-  expect(await frame(t)).toContain(`Unlink types.xml?`)
+  await frame(t)
+  expect(await frame(t, `Unlink types.xml?`)).toContain(`Unlink types.xml?`)
   await t.mockInput.pressEnter() // default yes
-  await tick(60)
+  await frame(t)
   const remove = app.runner.pythonCalls("xml_parser.py").map((c) => c.cmd.slice(2)).find((a) => a[0] === "remove-ce-file")
   expect(remove).toEqual(["remove-ce-file", join(mission, "cfgeconomycore.xml"), `${COT}_types.xml`])
   expect(await modsTxt()).not.toContain(COT)
@@ -341,12 +346,13 @@ test("removing a mod with linked CE files asks to unlink each", async () => {
 test("q with a pending sync asks first", async () => {
   const t = await openMods(setup())
   await t.mockInput.pressEnter()
-  await tick(30)
+  await frame(t)
   await t.mockInput.pressKey("q")
-  expect(await frame(t)).toContain("Sync is pending! Leave without syncing?")
+  expect(await frame(t, "Sync is pending! Leave without syncing?")).toContain("Sync is pending! Leave without syncing?")
   await t.mockInput.pressKey("n")
-  expect(await frame(t)).toContain("MOD MANAGER")
+  expect(await frame(t, "MOD MANAGER")).toContain("MOD MANAGER")
   await t.mockInput.pressKey("q")
+  await frame(t, "Leave without syncing?")
   await t.mockInput.pressKey("y")
   const text = await frame(t)
   expect(text).toContain("Start server")
@@ -358,7 +364,7 @@ test("space opens the details of the selected mod, without add", async () => {
   const t = await openMods(app)
   await t.mockInput.pressArrow("down")
   await t.mockInput.pressKey(" ")
-  await tick(60)
+  await frame(t)
   const text = await frame(t)
   expect(text).toContain("About VPPAdminTools")
   expect(text).toMatch(/In list\s+Client/)
@@ -370,7 +376,7 @@ test("a long list scrolls and keeps the selected mod in view", async () => {
   const ids = Array.from({ length: 40 }, (_, i) => String(3000000000 + i))
   await writeFile(join(dir, "data", "config", "mods.txt"), ids.join("\n") + "\n")
   const t = await openMods(setup(), 110, 20)
-  expect(await frame(t)).toContain(ids[0])
+  expect(await frame(t, ids[0])).toContain(ids[0])
   await t.mockInput.pressArrow("up") // wraps to the last mod
   const text = await frame(t)
   expect(text).toContain(ids[39])

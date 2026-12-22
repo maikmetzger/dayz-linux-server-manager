@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { testRender } from "@opentui/solid"
 import { App } from "../src/app/App"
-import { fakeApp, instance, tick, type FakeApp } from "./fakes"
+import { fakeApp, instance, tick, type FakeApp, settledFrame } from "./fakes"
 import { BBP, CF, EXP, RULES, steamAnswers, TRADER } from "./support/steam-fixture"
 
 type Setup = Awaited<ReturnType<typeof testRender>>
@@ -32,9 +32,7 @@ function setup(calls: string[][] = []): FakeApp {
 }
 
 async function frame(t: Setup) {
-  await tick(40)
-  await t.renderOnce()
-  return t.captureCharFrame()
+  return settledFrame(t, 40)
 }
 
 async function open(app: FakeApp) {

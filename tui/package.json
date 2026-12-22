@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "bun src/main.tsx",
-    "test": "bun test",
+    "test": "bun test --timeout 20000",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

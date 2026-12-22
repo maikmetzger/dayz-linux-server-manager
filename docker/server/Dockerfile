@@ -1,7 +1,8 @@
 # DayZ server image: Debian + steamcmd, runs as the owner's UID/GID.
 # Build context is the repository root (see lib/stack.sh, ensure_server_image).
 # The files copied below are listed in DAYZ_SERVER_IMAGE_SOURCES in lib/stack.sh.
-FROM debian:bullseye-slim
+# Debian 12: bullseye left LTS in 2026 and its security packages are gone from the mirrors.
+FROM debian:bookworm-slim
 ARG PUID=1000
 ARG PGID=1000
 ENV DEBIAN_FRONTEND=noninteractive
@@ -9,7 +10,7 @@ RUN apt-get update \
 && apt-get install -y --no-install-recommends \
     ca-certificates curl jq \
     lib32gcc-s1 libstdc++6 libcurl4 \
-    libtbb2 \
+    libtbb12 \
     procps iproute2 \
     tini tar gzip unzip \
     python3 \

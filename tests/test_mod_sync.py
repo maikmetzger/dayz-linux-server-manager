@@ -40,8 +40,9 @@ class ModSyncTest(unittest.TestCase):
         os.chmod(self.steamcmd, 0o755)
 
     def sync(self):
-        env = dict(os.environ, STEAMCMD=self.steamcmd, DZ_SERVERFILES=self.server, DZ_CONFIG_DIR=self.config,
-                   DZ_STATE=self.state, STEAM_USER='user', STEAM_PASS='pw', DZ_STEAM_TMPDIR=self.dir)
+        # every folder in the temp dir: the /dayz defaults need root (CI runs as a normal user)
+        env = dict(os.environ, STEAMCMD=self.steamcmd, DZ_ROOT=self.dir, DZ_SERVERFILES=self.server, DZ_CONFIG_DIR=self.config,
+                   DZ_PROFILE=os.path.join(self.dir, 'profile'), DZ_STATE=self.state, STEAM_USER='user', STEAM_PASS='pw', DZ_STEAM_TMPDIR=self.dir)
         return subprocess.run(['bash', RUN_SH, 'sync-mods'], capture_output=True, text=True, env=env)
 
     def test_success(self):

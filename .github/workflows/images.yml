@@ -21,6 +21,11 @@ on:
       - 'run.sh'
       - 'dayz-manager'
       - 'install.sh'
+      - 'install.ps1'
+      - 'dayz-manager.ps1'
+      - 'install-dayz-docker.sh'
+      - 'server-manager.sh'
+      - 'tests/**'
       - '.github/workflows/images.yml'
   workflow_dispatch:
 
@@ -53,7 +58,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bunx tsc --noEmit
-          bun test
+          bun run test   # with a longer per test limit: the runner is slower than a desktop
 
   images:
     needs: test

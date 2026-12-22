@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- README rewritten as a guide: tour of every screen with screenshots, install for Linux and Windows, ports, files, commands, architecture and tech stack, FAQ
 - `install.sh` (Linux): installs Docker when missing (Ubuntu, Debian), pulls the manager image and puts a `dayz-manager` command into PATH; works with `curl ... | bash`
 - `install.ps1` and `dayz-manager.ps1` (Windows, Docker Desktop): same install, bridge networking as default for new servers, `dayz-manager firewall NAME` opens the UDP ports in Windows Firewall
 - GitHub Action builds and tests the server and manager images and publishes them on `ghcr.io`
@@ -44,6 +45,9 @@
 - Workshop cache and rules are kept in the volume (`.manager/`) instead of the checkout
 
 ### Fixed
+- Tests that needed root (run.sh profile folder) or reached the real docker through sudo now pass on the CI runner
+- Server image on Debian 12 (bookworm): Debian 11 no longer builds, its security packages are gone (`libtbb2` becomes `libtbb12`)
+- UI tests wait for what the screen shows instead of fixed times, so a slow CI runner no longer fails them (`bun run test` sets a 20 s limit per test)
 - Audit fixes, see `docs/AUDIT.md`: config editor no longer writes broken `serverDZ.cfg`/`BEServer_x64.cfg`; server image builds for root and existing IDs; healthcheck sees a stopped server; migrated instances keep their Steam login; wipe targets the active map; a failed mod sync keeps [SYNC NEEDED]; import keeps the target instance's identity; ban and session files are written atomically and locked; shutdown waits as long as the warning says; errors in the new UI no longer break the terminal
 - Ban expiry daemon failed with `ModuleNotFoundError: rowfmt` (the file was never copied into the container)
 - The manager image was rebuilt after every commit or fetch: the source hash included `.git`

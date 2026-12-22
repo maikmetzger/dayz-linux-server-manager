@@ -4,7 +4,7 @@ import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { App } from "../src/app/App"
 import { bunRunner } from "../src/domain/process"
-import { fakeApp, instance, tick, type FakeApp } from "./fakes"
+import { fakeApp, instance, tick, type FakeApp, settledFrame } from "./fakes"
 import { lootInstance } from "./support/loot-fixture"
 
 type Setup = Awaited<ReturnType<typeof testRender>>
@@ -30,9 +30,7 @@ async function setup() {
 }
 
 async function frame(t: Setup) {
-  await tick(60)
-  await t.renderOnce()
-  return t.captureCharFrame()
+  return settledFrame(t, 60)
 }
 
 /** Frame once it shows text; the real python3 takes a moment. */

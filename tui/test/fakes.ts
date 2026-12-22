@@ -233,3 +233,30 @@ function steamAnswer(names: Record<string, string>, init: RequestInit) {
 }
 
 export const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** What the frame helpers need of a testRender setup. */
+export type FrameSource = { renderOnce(): Promise<void>; captureCharFrame(): string }
+
+const WAIT_MS = 4000 // upper bound for one step on a slow CI runner; fast machines return at once
+
+/** The current frame once FOUND holds, or once it stopped changing for STABLE_MS (when given), or after WAIT_MS.
+ *  Tests wait for state, not for fixed times: a fixed tick is too short on a busy CI runner. */
+export async function waitFrame(t: FrameSource, found: (text: string) => boolean, stableMs?: number): Promise<string> {
+  const end = Date.now() + WAIT_MS
+  let text = ""
+  let since = Date.now()
+  for (;;) {
+    await tick(15)
+    await t.renderOnce()
+    const next = t.captureCharFrame()
+    if (next !== text) since = Date.now()
+    text = next
+    if (found(text) || Date.now() >= end || (stableMs !== undefined && Date.now() - since >= stableMs)) return text
+  }
+}
+
+/** The frame after at least MIN_MS, once nothing changed for a moment (async work done, dialog open). */
+export async function settledFrame(t: FrameSource, minMs = 30): Promise<string> {
+  await tick(minMs)
+  return waitFrame(t, () => false, 60)
+}
