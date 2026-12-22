@@ -108,9 +108,15 @@ export class CeService {
     if (!(await exists(core))) await writeFile(core, CORE_XML)
   }
 
+  /** Where link() puts the copy (CustomCE/<type>/<mod id>_<file>). */
+  async linkTarget(file: CeFile): Promise<string> {
+    return join(await this.mission(), "CustomCE", file.ce_type, linkedName(file.mod_id, file.filename))
+  }
+
   /** Copies the file to CustomCE/<type>, keeps the snapshot merge tracking compares against,
-   *  and registers it in cfgeconomycore.xml. Refuses files that are not valid XML. */
-  async link(file: CeFile): Promise<string> {
+   *  and registers it in cfgeconomycore.xml. Refuses files that are not valid XML.
+   *  keepCopy leaves an existing copy (with the owner's edits) as it is, like "Overwrite? n". */
+  async link(file: CeFile, keepCopy = false): Promise<string> {
     const mission = await this.mission()
     await this.setup(mission)
     const valid = await this.python.run("xml_parser.py", ["validate-ce", file.file_path])
@@ -119,7 +125,7 @@ export class CeService {
     const folder = `CustomCE/${file.ce_type}`
     const target = join(mission, folder, name)
     await mkdir(dirname(target), { recursive: true })
-    await copyFile(file.file_path, target)
+    if (!(keepCopy && (await exists(target)))) await copyFile(file.file_path, target)
     await mkdir(join(dirname(target), ".originals"), { recursive: true })
     await copyFile(file.file_path, join(dirname(target), ".originals", name))
     const res = await this.python.run("xml_parser.py", ["add-ce-file", join(mission, "cfgeconomycore.xml"), name, file.ce_type, folder])

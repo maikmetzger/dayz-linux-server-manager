@@ -98,7 +98,18 @@ export function ModularLoot(props: { instance: Instance; onBack: () => void }) {
       if (clashes && !(await overlay.confirm("Merge conflict",
         `${clashes} entr${clashes === 1 ? "y exists" : "ies exist"} in the mission already. Merge anyway? Duplicates can cause errors.`, "Merge"))) return
     }
-    await ce.activate(file)
+    if (merge) await ce.merge(file)
+    else {
+      // a copy left by an earlier unlink may hold edits: keep it unless asked (register_modular_loot)
+      let keepCopy = false
+      if (await Bun.file(await ce.linkTarget(file)).exists()) {
+        const pick = await overlay.choose("Copy exists", `CustomCE has a copy of ${file.filename} already, maybe with your edits.`,
+          ["Keep my copy", "Replace it with the mod's file"])
+        if (pick === null) return
+        keepCopy = pick === 0
+      }
+      await ce.link(file, keepCopy)
+    }
     overlay.toast(merge ? "Merged" : "Linked", `${file.filename} is active after the next restart.`)
   })
 
