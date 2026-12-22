@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 DayZ Docker Hub - A bash-based TUI for managing DayZ servers on Linux via Docker. Pure bash + stdlib Python (no external dependencies like dialog/whiptail/jq).
 
-The host only needs Docker. The TUI runs in a manager container (`docker/manager`) that controls the server containers (`docker/server`) through the Docker socket. All instances live in one Docker volume. A port of the UI to OpenTUI is planned: see `docs/PORTING.md`.
+The host only needs Docker. The TUI runs in a manager container (`docker/manager`) that controls the server containers (`docker/server`) through the Docker socket. All instances live in one Docker volume. A port of the UI to OpenTUI is planned: see `docs/PORTING.md`. Audit findings and their fixes: `docs/AUDIT.md`.
 
 ## Commands
 

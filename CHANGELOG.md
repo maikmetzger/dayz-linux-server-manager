@@ -21,6 +21,8 @@
 
 ### Security
 - `rcon.sh` showed the RCON password on the docker command line (visible in `ps`); it now travels in the environment only
+- The installer's default RCON and admin passwords were guessable (`rcon` plus three digits); they are random now and shown once
+- Installer passwords can come from `DAYZ_STEAM_PASS`, `DAYZ_ADMIN_PASS`, `DAYZ_RCON_PASS` instead of options visible in `ps`
 
 ### Changed
 - `install-dayz-docker.sh` only installs Docker on the host, then creates instances inside the manager container
@@ -28,6 +30,7 @@
 - Workshop cache and rules are kept in the volume (`.manager/`) instead of the checkout
 
 ### Fixed
+- Audit fixes, see `docs/AUDIT.md`: config editor no longer writes broken `serverDZ.cfg`/`BEServer_x64.cfg`; server image builds for root and existing IDs; healthcheck sees a stopped server; migrated instances keep their Steam login; wipe targets the active map; a failed mod sync keeps [SYNC NEEDED]; import keeps the target instance's identity; ban and session files are written atomically and locked; shutdown waits as long as the warning says; errors in the new UI no longer break the terminal
 - Ban expiry daemon failed with `ModuleNotFoundError: rowfmt` (the file was never copied into the container)
 - The manager image was rebuilt after every commit or fetch: the source hash included `.git`
 - Mod names were looked up again on every start of the manager container (cache was in the temporary home folder)
