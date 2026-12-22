@@ -471,7 +471,14 @@ update_server_image() {
     ensure_server_image "${PUID}" "${PGID}" 1 || die "Building the server image failed."
 
     if "${DOCKER_ARR[@]}" ps --format '{{.Names}}' | grep -qx "${container_name}"; then
-        if prompt_yn "Container '${container_name}' is running. Recreate it with the new image now?" "Y"; then
+        # --rebuild-image answers up front (--recreate), the menu asks
+        local recreate=0
+        if [[ -n "${CLI_REBUILD}" ]]; then
+            recreate="${CLI_RECREATE}"
+        elif prompt_yn "Container '${container_name}' is running. Recreate it with the new image now?" "Y"; then
+            recreate=1
+        fi
+        if [[ "${recreate}" == "1" ]]; then
             run_in_dir "${inst_dir}" "${DOCKER_ARR[@]}" compose up -d
             ok "Recreated ${container_name}."
         fi
@@ -497,6 +504,8 @@ CLI_SYNC_ON_START=""
 CLI_UPDATE_ON_START=""
 CLI_NO_UFW=0
 CLI_NO_START=0
+CLI_REBUILD=""
+CLI_RECREATE=0
 
 show_usage() {
     cat <<'EOF'
@@ -526,6 +535,8 @@ OPTIONAL OPTIONS:
   --update-on-start       Auto-update server on container start
   --no-ufw                Skip UFW firewall configuration
   --no-start              Don't start container after creation
+  --rebuild-image <name>  Rebuild the server image for an instance (no new instance)
+  --recreate              With --rebuild-image: recreate the running container on it
   -h, --help              Show this help
 EOF
 }
@@ -553,6 +564,8 @@ parse_args() {
             --update-on-start) CLI_UPDATE_ON_START="1"; shift ;;
             --no-ufw) CLI_NO_UFW=1; shift ;;
             --no-start) CLI_NO_START=1; shift ;;
+            --rebuild-image) CLI_REBUILD="$2"; shift 2 ;;
+            --recreate) CLI_RECREATE=1; shift ;;
             *) die "Unknown option: $1. Use --help for usage." ;;
         esac
     done
@@ -894,6 +907,12 @@ main() {
         cleanup
         trap - EXIT
         exec bash "${SCRIPT_DIR}/dayz-manager" install "$@"
+    fi
+
+    if [[ -n "${CLI_REBUILD}" ]]; then
+        is_valid_instance_name "${CLI_REBUILD}" || die "Invalid --rebuild-image name"
+        update_server_image "$(servers_root)/${CLI_REBUILD}"
+        exit 0
     fi
 
     if [[ "${CLI_MODE}" == "1" ]]; then

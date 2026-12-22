@@ -12,7 +12,7 @@ exports[`instance list snapshot 1`] = `
                                                                                 
                                                                                 
                                                                                 
-  ENTER  open   I  install/manage   R  reload   ?  help   Q  quit               
+  ENTER  open   N  new   B  rebuild image   X  delete   R  reload   ?  help   Q 
 "
 `;
 

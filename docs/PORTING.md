@@ -294,7 +294,14 @@ Learned on the way:
    enabled mods with its state; link/unlink, merge/unmerge, ignore, edit, browse the mod folder,
    delete the linked copy, roll it back. Unlike the Bash screen it saves a backup before each edit,
    so the rollback list is no longer always empty
-7. [ ] Instance install wizard
+7. [x] Instance install wizard: on the instance list, n opens `screens/NewInstance.tsx` (one form
+   instead of the installer's question chain, checked while it is filled in: free name, ports that
+   do not overlap other instances, Steam login, passwords that fit the server configs; admin and RCON
+   passwords start random and are shown once after the install). The files are still written by
+   `install-dayz-docker.sh` in CLI mode (`domain/install.ts`), passwords as `DAYZ_*_PASS` env, output
+   streamed. b rebuilds the server image (`--rebuild-image NAME [--recreate]`, new installer flags
+   that do not ask), x deletes an instance after its name is typed (only marked folders inside the
+   servers root). i still opens the classic installer for containers without an instance folder
 
 Each screen: logic in a TS module (no UI), UI as components, snapshot test,
 regression tests ported where they exist.

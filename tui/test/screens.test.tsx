@@ -131,7 +131,7 @@ test("i opens the installer, Esc goes back, q quits", async () => {
 
 test("an empty volume says how to start", async () => {
   const t = await start(fakeApp([]))
-  expect(await frame(t)).toContain("No instances yet. Press i to create one.")
+  expect(await frame(t)).toContain("No instances yet. Press n to create one.")
 })
 
 /** Row and column of the first match of text in the frame. */

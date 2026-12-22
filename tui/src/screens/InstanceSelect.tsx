@@ -1,5 +1,10 @@
-// First screen: all instances with their live container status.
-import { createMemo, Show } from "solid-js"
+// First screen: all instances with their live container status. New
+// instances, image rebuilds and deletion (the installer menu) happen here too.
+import { createMemo, createSignal, Match, Show, Switch } from "solid-js"
+import { errorText } from "../app/errors"
+import { InstanceAdmin } from "../domain/install"
+import { LogView } from "../ui/LogView"
+import { NewInstance } from "./NewInstance"
 import { statusLabel } from "../domain/docker"
 import type { Instance } from "../domain/instances"
 import { useApp } from "../app/context"
@@ -55,22 +60,82 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
     }),
   )
 
-  async function openInstaller() {
-    await app.openLegacy("install")
+  const admin = new InstanceAdmin(app.runner, app.paths.appDir, app.paths.serversRoot)
+  const [creating, setCreating] = createSignal(false)
+  /** Output of a rebuild or delete, shown instead of the list. */
+  const [task, setTask] = createSignal<{ title: string; lines: string[]; running: boolean }>()
+  const selectedInstance = () => store.instances()[menu.selected()]
+
+  async function runTask(title: string, work: (onLine: (line: string) => void) => Promise<string | undefined>) {
+    setTask({ title, lines: [], running: true })
+    const onLine = (line: string) => setTask((t) => t && { ...t, lines: [...t.lines, line].slice(-400) })
+    try {
+      const failure = await work(onLine)
+      if (failure) onLine(failure)
+    } catch (error) {
+      onLine(`Error: ${errorText(error)}`)
+    }
+    setTask((t) => t && { ...t, running: false })
     await store.refresh()
   }
 
+  async function rebuild() {
+    const inst = selectedInstance()
+    if (!inst) return
+    let recreate = false
+    if (store.statusOf(inst).state === "running") {
+      const pick = await overlay.choose("Rebuild server image",
+        `${inst.name} is running. Put it on the new image now? That restarts the server.`, ["Rebuild and recreate now", "Only rebuild, use it on the next start"])
+      if (pick === null) return
+      recreate = pick === 0
+    } else if (!(await overlay.confirm("Rebuild server image", `Rebuild the server image (run.sh and helpers) for ${inst.name}?`, "Rebuild", true))) return
+    await runTask(`Rebuild image · ${inst.name}`, async (onLine) => {
+      const res = await admin.rebuild(inst, recreate, onLine)
+      return res.code === 0 ? "Done." : `Failed with code ${res.code}.`
+    })
+  }
+
+  async function remove() {
+    const inst = selectedInstance()
+    if (!inst) return
+    if (!(await overlay.confirm("Delete instance",
+      `Delete ${inst.name}: the container and the folder with config, profile, saves, backups and the game files? This cannot be undone.`, "Delete"))) return
+    const typed = await overlay.prompt("Delete instance", `Type ${inst.name} to confirm.`, {
+      validate: (v) => (v === inst.name ? null : `Type ${inst.name} exactly.`),
+    })
+    if (typed !== inst.name) return
+    await runTask(`Delete · ${inst.name}`, async (onLine) => {
+      await admin.delete(inst, onLine)
+      return `Deleted ${inst.name}.`
+    })
+  }
+
   useKeys((key) => {
+    if (creating()) return
+    const current = task()
+    if (current) {
+      if (!current.running && (key.name === "return" || key.name === "escape" || key.name === "q")) setTask(undefined)
+      return
+    }
     if (menu.handleKey(key)) return
     switch (key.name) {
+      case "n": return void setCreating(true)
+      case "b": return void rebuild()
+      case "x": case "delete": return void remove()
       case "i": return void openInstaller()
       case "r": return void store.refresh()
       case "q": case "escape": return app.quit()
       case "?": return void overlay.alert("Keys",
-        "Up/Down select, Enter open an instance, i install or manage instances (classic screen), " +
-        "r reload the list, q quit. The status updates by itself while the screen is open.")
+        "Up/Down select, Enter open an instance, n new instance, b rebuild the server image of the selected one, " +
+        "x delete it, r reload the list, q quit. i opens the classic installer (containers without an instance folder). " +
+        "The status updates by itself while the screen is open.")
     }
   })
+
+  async function openInstaller() {
+    await app.openLegacy("install")
+    await store.refresh()
+  }
 
   const dims = useScreenSize()
   const count = () => store.instances().length
@@ -81,6 +146,7 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
   return (
     <box flexDirection="column" flexGrow={1}>
       <Header title="Server Manager" note="new UI preview" />
+      <Switch fallback={<>
       <box flexDirection="column" flexGrow={1} alignItems="center" paddingLeft={2} paddingRight={2}>
         <box flexGrow={1} minHeight={1} />
         <Show when={showLogo()}>
@@ -91,7 +157,7 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
           <Panel title="Instances" hint={store.loaded() ? `${running()} of ${count()} running` : ""} flexShrink={1}>
             <Table columns={COLUMNS} rows={rows()} selected={menu.selected()} shrink
               onSelect={menu.hover} onActivate={menu.click}
-              emptyText={store.loaded() ? "No instances yet. Press i to create one." : "Loading..."} />
+              emptyText={store.loaded() ? "No instances yet. Press n to create one." : "Loading..."} />
           </Panel>
           <Show when={store.dockerError()}>
             {(error) => <text fg={theme.error} wrapMode="word" flexShrink={0}>Docker is not reachable: {error()}</text>}
@@ -101,11 +167,34 @@ export function InstanceSelect(props: { onOpen: (inst: Instance) => void }) {
       </box>
       <KeyBar keys={[
         { key: "enter", label: "open" },
-        { key: "i", label: "install/manage" },
+        { key: "n", label: "new" },
+        { key: "b", label: "rebuild image" },
+        { key: "x", label: "delete" },
         { key: "r", label: "reload" },
         { key: "?", label: "help" },
         { key: "q", label: "quit" },
       ]} />
+      </>}>
+        <Match when={creating()}>
+          <NewInstance onDone={(created) => {
+            setCreating(false)
+            const index = created ? store.instances().findIndex((i) => i.name === created) : -1
+            if (index >= 0) menu.hover(index)
+          }} />
+        </Match>
+        <Match when={task()} keyed>
+          {(t) => (
+            <box flexDirection="column" flexGrow={1}>
+              <box flexDirection="column" flexGrow={1} padding={1}>
+                <Panel title={t.title} hint={t.running ? "running..." : "done"} flexGrow={1} flexShrink={1}>
+                  <LogView lines={task()?.lines ?? []} emptyText="Starting..." />
+                </Panel>
+              </box>
+              <KeyBar keys={t.running ? [{ key: "…", label: "working" }] : [{ key: "enter", label: "back to the list" }]} />
+            </box>
+          )}
+        </Match>
+      </Switch>
     </box>
   )
 }
