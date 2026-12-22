@@ -8,6 +8,7 @@ import { AdminTools } from "../screens/AdminTools"
 import { InstanceSelect } from "../screens/InstanceSelect"
 import { MainMenu } from "../screens/MainMenu"
 import { Logs } from "../screens/Logs"
+import { ModConfigs } from "../screens/ModConfigs"
 import { ModManager } from "../screens/ModManager"
 import { RconConsole } from "../screens/RconConsole"
 import { ServerControl } from "../screens/ServerControl"
@@ -17,7 +18,7 @@ import { Wipe } from "../screens/Wipe"
 import { AppProvider, useApp, type AppDeps } from "./context"
 
 /** Native screens of one instance; the main menu opens them by this key. */
-export type InstanceScreen = "mods" | "logs" | "control" | "wipe" | "console" | "admin" | "settings" | "rcon-settings"
+export type InstanceScreen = "mods" | "logs" | "control" | "wipe" | "console" | "admin" | "settings" | "rcon-settings" | "mod-configs"
 
 /** Which screen is open; screens of one instance carry it. */
 export type Route = { screen: "select" } | { screen: "main" | InstanceScreen; inst: Instance }
@@ -69,6 +70,9 @@ function Screens() {
       </Match>
       <Match when={instanceRoute("rcon-settings")} keyed>
         {(inst) => <Settings instance={inst} file={BESERVER} title="RCON settings" onBack={() => setRoute({ screen: "main", inst })} />}
+      </Match>
+      <Match when={instanceRoute("mod-configs")} keyed>
+        {(inst) => <ModConfigs instance={inst} onBack={() => setRoute({ screen: "main", inst })} />}
       </Match>
       <Match when={route().screen === "select"}>
         <InstanceSelect onOpen={(inst) => setRoute({ screen: "main", inst })} />

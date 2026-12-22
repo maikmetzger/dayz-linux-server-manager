@@ -31,7 +31,12 @@ export type FileBrowserProps = {
   root: string
   title: string
   mode?: BrowseMode
+  /** What the top folder lists; deeper folders use mode (Mod configs: only folders at the top). */
+  rootMode?: BrowseMode
+  /** Hidden names at the top folder only (Mod configs: storage_*, DataCache, users). */
   ignore?: RegExp
+  /** Enter on a file edits it in nano instead of showing it (l still shows it). */
+  enterEdits?: boolean
   extraKeys?: KeyHint[]
 }
 
@@ -60,23 +65,23 @@ const upEntry = (dir: string): FileEntry =>
 export function FileBrowser(props: FileBrowserProps) {
   const app = useApp()
   const overlay = useOverlay()
-  const mode = () => props.mode ?? "all"
-  const editable = () => mode() === "all"
   const [dir, setDir] = createSignal(props.root)
+  const atRoot = () => relative(props.root, dir()) === ""
+  const mode = () => (atRoot() ? props.rootMode ?? props.mode : props.mode) ?? "all"
+  const editable = () => mode() === "all"
   const [entries, setEntries] = createSignal<FileEntry[]>([])
   const [selected, setSelected] = createSignal(0)
   const [filter, setFilter] = createSignal("")
   const [error, setError] = createSignal("")
   const [viewing, setViewing] = createSignal<string>()
 
-  const atRoot = () => relative(props.root, dir()) === ""
   const rows = () => (atRoot() ? entries() : [upEntry(dir()), ...entries()])
   const current = () => rows()[selected()]
 
   async function scan() {
     try {
       const pattern = filter() ? new RegExp(filter(), "i") : undefined
-      setEntries(await listDir(dir(), { mode: mode(), ignore: props.ignore, filter: pattern }))
+      setEntries(await listDir(dir(), { mode: mode(), ignore: atRoot() ? props.ignore : undefined, filter: pattern }))
       setError("")
     } catch (err) {
       setEntries([])
@@ -95,6 +100,7 @@ export function FileBrowser(props: FileBrowserProps) {
     if (!entry) return
     if (entry.name === UP) return goUp()
     if (entry.isDir) return enter(entry.path)
+    if (props.enterEdits) return void guarded("Edit", () => edit(entry))
     setViewing(entry.path)
   }
 
@@ -188,11 +194,12 @@ export function FileBrowser(props: FileBrowserProps) {
     return rel ? `${basename(props.root)}/${rel}` : basename(props.root)
   }
   const keys = (): KeyHint[] => [
-    { key: "enter", label: "open" },
+    { key: "enter", label: props.enterEdits && current() && !current()!.isDir ? "edit" : "open" },
+    ...(props.enterEdits ? [{ key: "l", label: "view" }] : []),
     { key: "/", label: "filter" },
     ...(filter() ? [{ key: "c", label: "clear" }] : []),
     ...(editable() ? [
-      { key: "e", label: "edit" }, { key: "n", label: "new" }, { key: "d", label: "delete" },
+      ...(props.enterEdits ? [] : [{ key: "e", label: "edit" }]), { key: "n", label: "new" }, { key: "d", label: "delete" },
       ...(current() && isBackup(current()!.path) ? [{ key: "r", label: "restore" }] : []),
     ] : []),
     ...(props.extraKeys ?? []),

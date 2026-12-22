@@ -282,7 +282,9 @@ Learned on the way:
    (as the Bash editor), so there is no batch to diff; the first write keeps `<file>.bak`. The files
    are edited in the volume, the server does not have to run.
 6. [ ] Loot economy, mod configs, admin tools, wipe. Done: wipe (`screens/Wipe.tsx`, `domain/wipe.ts`),
-   admin tools (`screens/AdminTools.tsx`: players, ban list, passwords; `domain/players.ts`, `domain/admins.ts`)
+   admin tools (`screens/AdminTools.tsx`: players, ban list, passwords; `domain/players.ts`, `domain/admins.ts`),
+   mod configs (`screens/ModConfigs.tsx`: the generic `FileBrowser` on the profile, mod folders only at the
+   top, Enter edits in nano with a backup first)
 7. [ ] Instance install wizard
 
 Each screen: logic in a TS module (no UI), UI as components, snapshot test,

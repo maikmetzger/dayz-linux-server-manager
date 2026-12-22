@@ -33,7 +33,7 @@ exports[`main menu snapshot with sync flag and server name 1`] = `
      Server settings                  Output of start, stop, restart and update shows     
      RCON settings                    up here.                                            
      Server control                                                                       
-     Mod configs         classic                                                          
+     Mod configs                                                                          
      Admin tools                                                                          
                                                                                           
      RCON console                                                                         
